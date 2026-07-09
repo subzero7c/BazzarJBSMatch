@@ -89,7 +89,7 @@ BazaarPlusPlus 是一个面向《The Bazaar》的开源项目：游戏内由 Bep
 ```bash
 cd bazaarplusplus-mod
 
-# 开发构建：默认会尝试解析本机游戏目录，并把 Debug DLL 拷贝到 BepInEx/plugins
+# 开发构建：默认会尝试解析本机游戏目录，并把 Debug DLL 拷贝到 BepInEx/plugins/BazzarJBSMatch
 ./run.sh build
 
 # 一次性构建 Debug + Release

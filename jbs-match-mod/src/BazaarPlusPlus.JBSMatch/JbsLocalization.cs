@@ -12,9 +12,9 @@ internal static class JbsLocalization
     private static string _loadedLang = "\x00"; // force first load
     private static Dictionary<string, string> _strings = new(StringComparer.Ordinal);
 
-    internal static void Initialize(string pluginDir)
+    internal static void Initialize(string modRoot)
     {
-        _localeDir = Path.Combine(pluginDir, "JBSMatch", "locales");
+        _localeDir = Path.Combine(modRoot, "locales");
         Reload(GetCurrentLanguage());
     }
 

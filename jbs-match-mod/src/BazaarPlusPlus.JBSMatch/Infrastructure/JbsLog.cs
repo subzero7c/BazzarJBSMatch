@@ -14,14 +14,11 @@ internal static class JbsLog
 
     internal static void Install(ManualLogSource logger) => _logger = logger;
 
-    internal static void InitializeFileLogging(string? pluginDir)
+    internal static void InitializeFileLogging(string modRoot)
     {
         try
         {
-            var root = string.IsNullOrWhiteSpace(pluginDir)
-                ? "."
-                : Path.Combine(pluginDir!, "JBSMatch");
-            var logDir = Path.Combine(root, "logs");
+            var logDir = Path.Combine(modRoot, "logs");
             Directory.CreateDirectory(logDir);
             _errorLogPath = Path.Combine(logDir, "error.log");
         }

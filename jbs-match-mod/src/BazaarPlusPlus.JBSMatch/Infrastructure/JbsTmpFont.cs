@@ -78,7 +78,7 @@ internal static class JbsTmpFont
 
     private static string ExtractFont()
     {
-        var cacheRoot = Path.Combine(GetCacheRoot(), "BazaarPlusPlus", "JBSMatch", "Fonts");
+        var cacheRoot = Path.Combine(GetCacheRoot(), JbsPaths.ModDirectoryName, "Fonts");
         Directory.CreateDirectory(cacheRoot);
         var targetPath = Path.Combine(cacheRoot, FontFileName);
 

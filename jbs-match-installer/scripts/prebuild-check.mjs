@@ -18,15 +18,15 @@ const platformAliases = new Map([
 ]);
 
 const managedPluginDependencies = [
-  'BepInEx/plugins/Microsoft.Data.Sqlite.dll',
-  'BepInEx/plugins/SQLitePCLRaw.batteries_v2.dll',
-  'BepInEx/plugins/SQLitePCLRaw.core.dll',
-  'BepInEx/plugins/SQLitePCLRaw.provider.e_sqlite3.dll',
-  'BepInEx/plugins/SixLabors.ImageSharp.dll',
-  'BepInEx/plugins/System.Buffers.dll',
-  'BepInEx/plugins/System.Memory.dll',
-  'BepInEx/plugins/System.Numerics.Vectors.dll',
-  'BepInEx/plugins/System.Text.Encoding.CodePages.dll'
+  'BepInEx/plugins/BazzarJBSMatch/Microsoft.Data.Sqlite.dll',
+  'BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.batteries_v2.dll',
+  'BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.core.dll',
+  'BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.provider.e_sqlite3.dll',
+  'BepInEx/plugins/BazzarJBSMatch/SixLabors.ImageSharp.dll',
+  'BepInEx/plugins/BazzarJBSMatch/System.Buffers.dll',
+  'BepInEx/plugins/BazzarJBSMatch/System.Memory.dll',
+  'BepInEx/plugins/BazzarJBSMatch/System.Numerics.Vectors.dll',
+  'BepInEx/plugins/BazzarJBSMatch/System.Text.Encoding.CodePages.dll'
 ];
 
 export function resolveTargetPlatforms(platformEnv) {
@@ -47,10 +47,10 @@ export function requiredEntriesForPlatform(platform) {
     return [
       'run_bepinex.sh',
       'libdoorstop.dylib',
-      'BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll',
-      'BepInEx/plugins/BazaarPlusPlus.JBSMatch.version',
-      'BepInEx/plugins/JBSMatch/locales/zh-CN.json',
-      'BepInEx/plugins/JBSMatch/locales/en-US.json'
+      'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll',
+      'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version',
+      'BepInEx/plugins/BazzarJBSMatch/locales/zh-CN.json',
+      'BepInEx/plugins/BazzarJBSMatch/locales/en-US.json'
     ];
   }
 
@@ -58,10 +58,10 @@ export function requiredEntriesForPlatform(platform) {
     return [
       'winhttp.dll',
       'doorstop_config.ini',
-      'BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll',
-      'BepInEx/plugins/BazaarPlusPlus.JBSMatch.version',
-      'BepInEx/plugins/JBSMatch/locales/zh-CN.json',
-      'BepInEx/plugins/JBSMatch/locales/en-US.json'
+      'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll',
+      'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version',
+      'BepInEx/plugins/BazzarJBSMatch/locales/zh-CN.json',
+      'BepInEx/plugins/BazzarJBSMatch/locales/en-US.json'
     ];
   }
 

@@ -20,8 +20,8 @@ pub fn install_bepinex(
     game_path: String,
 ) -> Result<(), String> {
     let game_path = Path::new(&game_path);
-    let preserved_bpp_config =
-        payload::preserve_file_if_exists(game_path, payload::BPP_CONFIG_RELATIVE_PATH)?;
+    let preserved_jbs_config =
+        payload::preserve_file_if_exists(game_path, payload::JBS_CONFIG_RELATIVE_PATH)?;
     #[cfg(not(target_os = "macos"))]
     let _ = &steam_path;
     #[cfg(target_os = "macos")]
@@ -60,7 +60,7 @@ pub fn install_bepinex(
         Ok(())
     })();
 
-    let restore_result = preserved_bpp_config
+    let restore_result = preserved_jbs_config
         .as_ref()
         .map(|preserved| payload::restore_preserved_file(game_path, preserved))
         .transpose();

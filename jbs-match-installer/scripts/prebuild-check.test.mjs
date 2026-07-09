@@ -15,10 +15,10 @@ test('macOS bundles JBSMatch payload', () => {
   expect(requiredEntriesForPlatform('macos')).toEqual([
     'run_bepinex.sh',
     'libdoorstop.dylib',
-    'BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll',
-    'BepInEx/plugins/BazaarPlusPlus.JBSMatch.version',
-    'BepInEx/plugins/JBSMatch/locales/zh-CN.json',
-    'BepInEx/plugins/JBSMatch/locales/en-US.json'
+    'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll',
+    'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version',
+    'BepInEx/plugins/BazzarJBSMatch/locales/zh-CN.json',
+    'BepInEx/plugins/BazzarJBSMatch/locales/en-US.json'
   ]);
 });
 
@@ -26,10 +26,10 @@ test('Windows bundles JBSMatch payload', () => {
   expect(requiredEntriesForPlatform('windows')).toEqual([
     'winhttp.dll',
     'doorstop_config.ini',
-    'BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll',
-    'BepInEx/plugins/BazaarPlusPlus.JBSMatch.version',
-    'BepInEx/plugins/JBSMatch/locales/zh-CN.json',
-    'BepInEx/plugins/JBSMatch/locales/en-US.json'
+    'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll',
+    'BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version',
+    'BepInEx/plugins/BazzarJBSMatch/locales/zh-CN.json',
+    'BepInEx/plugins/BazzarJBSMatch/locales/en-US.json'
   ]);
 });
 

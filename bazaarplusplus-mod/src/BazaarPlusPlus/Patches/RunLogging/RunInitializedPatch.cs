@@ -8,7 +8,7 @@ using TheBazaar;
 
 namespace BazaarPlusPlus.Patches.RunLogging;
 
-[HarmonyPatch(typeof(NetMessageProcessor), "ReceiveOrQueue")]
+[HarmonyPatch(typeof(NetMessageProcessor), "ReceiveOrQueue", new[] { typeof(INetMessage) })]
 internal static class RunInitializedPatch
 {
     [HarmonyPrefix]

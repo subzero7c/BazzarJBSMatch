@@ -21,7 +21,7 @@ pub(crate) fn is_bepinex_installed(game_path: &Path) -> bool {
 }
 
 pub(super) fn read_installed_bpp_version(game_path: &Path) -> Option<String> {
-    let version_path = game_path.join("BepInEx/plugins/BazaarPlusPlus.JBSMatch.version");
+    let version_path = game_path.join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version");
     let version = std::fs::read_to_string(version_path).ok()?;
     let version = version.trim();
     (!version.is_empty()).then(|| version.to_string())
@@ -52,7 +52,7 @@ mod tests {
                 .expect("system time before epoch")
                 .as_nanos()
         ));
-        let plugins_dir = temp_root.join("BepInEx/plugins");
+        let plugins_dir = temp_root.join("BepInEx/plugins/BazzarJBSMatch");
         std::fs::create_dir_all(&plugins_dir).expect("create plugins dir");
         std::fs::write(
             plugins_dir.join("BazaarPlusPlus.JBSMatch.version"),

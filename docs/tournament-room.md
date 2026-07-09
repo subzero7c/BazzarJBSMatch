@@ -120,7 +120,7 @@ jbs-match-mod/
 
 构建时自动复制到游戏插件目录：
 ```
-$(GamePath)/BepInEx/plugins/JbsServer/locales/
+$(GamePath)/BepInEx/plugins/BazzarJBSMatch/locales/
 ```
 
 运行时通过 `JbsLocalization.Get(key, args...)` 访问，语言由 `PlayerPreferences.Data.LanguageCode` 决定，不识别时默认 zh-CN。
@@ -192,7 +192,8 @@ curl http://localhost:8787/rooms
 ## Mod 构建与部署
 
 ```bash
-# 构建（Debug 模式自动复制 DLL 到游戏 BepInEx/plugins/）
+# 构建（Debug 模式自动复制真实 DLL 到 BepInEx/plugins/BazzarJBSMatch/，
+# 并复制 BepInEx 可发现的根目录 loader）
 cd /Users/starunion/zhanzhang/BazaarPlusPlus
 ~/.dotnet/dotnet build jbs-match-mod/src/BazaarPlusPlus.JBSMatch/BazaarPlusPlus.JBSMatch.csproj
 
@@ -206,7 +207,8 @@ jbs-match-mod/src/BazaarPlusPlus.JBSMatch/bin/Debug/netstandard2.1/BazaarPlusPlu
 
 **游戏插件路径（macOS）：**
 ```
-~/Library/Application Support/Steam/steamapps/common/The Bazaar/BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll
+~/Library/Application Support/Steam/steamapps/common/The Bazaar/BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll
+~/Library/Application Support/Steam/steamapps/common/The Bazaar/BepInEx/plugins/BazzarJBSMatch.Loader.dll
 ```
 
 ---

@@ -3,16 +3,41 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-pub(super) const BPP_CONFIG_RELATIVE_PATH: &str = "BepInEx/config/bazaarplusplus.jbsmatch.cfg";
+pub(super) const JBS_CONFIG_RELATIVE_PATH: &str =
+    "BepInEx/plugins/BazzarJBSMatch/config/jbsmatch.cfg";
 
 const BPP_PRIVATE_RELATIVE_PATHS: &[&str] = &[
-    BPP_CONFIG_RELATIVE_PATH,
-    "BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll",
-    "BepInEx/plugins/BazaarPlusPlus.JBSMatch.version",
-    "BepInEx/plugins/JBSMatch",
+    JBS_CONFIG_RELATIVE_PATH,
+    "BepInEx/plugins/BazzarJBSMatch",
 ];
 
 const BPP_BUNDLED_DEPENDENCY_RELATIVE_PATHS: &[&str] = &[
+    "BepInEx/plugins/BazzarJBSMatch/Microsoft.Data.Sqlite.dll",
+    "BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.batteries_v2.dll",
+    "BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.core.dll",
+    "BepInEx/plugins/BazzarJBSMatch/SQLitePCLRaw.provider.e_sqlite3.dll",
+    "BepInEx/plugins/BazzarJBSMatch/SixLabors.ImageSharp.dll",
+    "BepInEx/plugins/BazzarJBSMatch/System.Buffers.dll",
+    "BepInEx/plugins/BazzarJBSMatch/System.Memory.dll",
+    "BepInEx/plugins/BazzarJBSMatch/System.Numerics.Vectors.dll",
+    "BepInEx/plugins/BazzarJBSMatch/System.Text.Encoding.CodePages.dll",
+    "BepInEx/plugins/BazzarJBSMatch/e_sqlite3.dll",
+    "BepInEx/plugins/BazzarJBSMatch/libe_sqlite3.dylib",
+    "BepInEx/plugins/BazzarJBSMatch/ffmpeg",
+    "BepInEx/plugins/BazzarJBSMatch/ffmpeg.exe",
+    "BepInEx/plugins/BazzarJBSMatch/ffmpeg-LICENSE.txt",
+];
+
+const BPP_STALE_PRIVATE_RELATIVE_PATHS: &[&str] = &[
+    "BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll",
+    "BepInEx/plugins/BazaarPlusPlus.JBSMatch.version",
+    "BepInEx/plugins/BazzarJBSMatch.Loader.dll",
+    "BepInEx/plugins/BazaarPlusPlus.JbsServer.dll",
+    "BepInEx/plugins/JBSMatch",
+    "BepInEx/plugins/JbsServer",
+];
+
+const BPP_STALE_BUNDLED_DEPENDENCY_RELATIVE_PATHS: &[&str] = &[
     "BepInEx/plugins/Microsoft.Data.Sqlite.dll",
     "BepInEx/plugins/SQLitePCLRaw.batteries_v2.dll",
     "BepInEx/plugins/SQLitePCLRaw.core.dll",
@@ -264,8 +289,15 @@ fn remove_bpp_files(game_path: &Path, remove_bundled_dependencies: bool) -> Resu
         remove_path_if_exists(&game_path.join(relative_path))?;
     }
 
+    for relative_path in BPP_STALE_PRIVATE_RELATIVE_PATHS {
+        remove_path_if_exists(&game_path.join(relative_path))?;
+    }
+
     if remove_bundled_dependencies {
         for relative_path in BPP_BUNDLED_DEPENDENCY_RELATIVE_PATHS {
+            remove_path_if_exists(&game_path.join(relative_path))?;
+        }
+        for relative_path in BPP_STALE_BUNDLED_DEPENDENCY_RELATIVE_PATHS {
             remove_path_if_exists(&game_path.join(relative_path))?;
         }
     }
@@ -305,6 +337,12 @@ pub(super) fn has_third_party_plugins(game_path: &Path) -> bool {
                 .iter()
                 .any(|owned| owned.eq_ignore_ascii_case(&relative))
             && !BPP_BUNDLED_DEPENDENCY_RELATIVE_PATHS
+                .iter()
+                .any(|owned| owned.eq_ignore_ascii_case(&relative))
+            && !BPP_STALE_PRIVATE_RELATIVE_PATHS
+                .iter()
+                .any(|owned| owned.eq_ignore_ascii_case(&relative))
+            && !BPP_STALE_BUNDLED_DEPENDENCY_RELATIVE_PATHS
                 .iter()
                 .any(|owned| owned.eq_ignore_ascii_case(&relative))
     })
@@ -374,7 +412,7 @@ mod tests {
 
     use super::{
         ensure_valid_game_path, prepare_install_target, preserve_file_if_exists,
-        restore_preserved_file, uninstall_payload, PreservedFile, BPP_CONFIG_RELATIVE_PATH,
+        restore_preserved_file, uninstall_payload, JBS_CONFIG_RELATIVE_PATH, PreservedFile,
     };
 
     #[test]
@@ -408,7 +446,13 @@ mod tests {
 
         std::fs::write(tmp.path().join("BepInEx/plugins/old.dll"), b"dll").unwrap();
         std::fs::write(
-            tmp.path().join("BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll"),
+            tmp.path().join("BepInEx/plugins/BazzarJBSMatch.Loader.dll"),
+            b"loader",
+        )
+        .unwrap();
+        std::fs::create_dir_all(tmp.path().join("BepInEx/plugins/BazzarJBSMatch")).unwrap();
+        std::fs::write(
+            tmp.path().join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll"),
             b"bpp",
         )
         .unwrap();
@@ -418,7 +462,11 @@ mod tests {
         assert!(tmp.path().join("BepInEx/plugins/old.dll").exists());
         assert!(!tmp
             .path()
-            .join("BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll")
+            .join("BepInEx/plugins/BazzarJBSMatch.Loader.dll")
+            .exists());
+        assert!(!tmp
+            .path()
+            .join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll")
             .exists());
         #[cfg(target_os = "macos")]
         {
@@ -499,7 +547,9 @@ mod tests {
 
         std::fs::create_dir_all(&plugins_dir).unwrap();
         std::fs::create_dir_all(&data_dir).unwrap();
-        std::fs::write(plugins_dir.join("BazaarPlusPlus.JBSMatch.version"), b"4.0.0").unwrap();
+        let mod_dir = plugins_dir.join("BazzarJBSMatch");
+        std::fs::create_dir_all(&mod_dir).unwrap();
+        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.version"), b"4.0.0").unwrap();
         std::fs::write(data_dir.join("stale.dll"), b"dll").unwrap();
 
         prepare_install_target(tmp.path()).unwrap();
@@ -512,11 +562,14 @@ mod tests {
     fn test_uninstall_payload_removes_bpp_files_only() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join("BepInEx/plugins")).unwrap();
+        let mod_dir = tmp.path().join("BepInEx/plugins/BazzarJBSMatch");
+        std::fs::create_dir_all(&mod_dir).unwrap();
         std::fs::write(
-            tmp.path().join("BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll"),
-            b"dll",
+            tmp.path().join("BepInEx/plugins/BazzarJBSMatch.Loader.dll"),
+            b"loader",
         )
         .unwrap();
+        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.dll"), b"dll").unwrap();
         std::fs::write(tmp.path().join("BepInEx/plugins/OtherMod.dll"), b"dll").unwrap();
 
         #[cfg(target_os = "macos")]
@@ -535,7 +588,11 @@ mod tests {
 
         assert!(!tmp
             .path()
-            .join("BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll")
+            .join("BepInEx/plugins/BazzarJBSMatch.Loader.dll")
+            .exists());
+        assert!(!tmp
+            .path()
+            .join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll")
             .exists());
         assert!(tmp.path().join("BepInEx/plugins/OtherMod.dll").exists());
         #[cfg(target_os = "macos")]
@@ -555,8 +612,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let plugins_dir = tmp.path().join("BepInEx/plugins");
         std::fs::create_dir_all(&plugins_dir).unwrap();
-        std::fs::write(plugins_dir.join("BazaarPlusPlus.JBSMatch.dll"), b"dll").unwrap();
-        std::fs::write(plugins_dir.join("Microsoft.Data.Sqlite.dll"), b"dll").unwrap();
+        let mod_dir = plugins_dir.join("BazzarJBSMatch");
+        std::fs::create_dir_all(&mod_dir).unwrap();
+        std::fs::write(plugins_dir.join("BazzarJBSMatch.Loader.dll"), b"loader").unwrap();
+        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.dll"), b"dll").unwrap();
+        std::fs::write(mod_dir.join("Microsoft.Data.Sqlite.dll"), b"dll").unwrap();
 
         assert!(!super::has_third_party_plugins(tmp.path()));
 
@@ -568,15 +628,15 @@ mod tests {
     #[test]
     fn test_preserve_file_if_exists_reads_existing_file() {
         let tmp = tempfile::tempdir().unwrap();
-        let config_path = tmp.path().join(BPP_CONFIG_RELATIVE_PATH);
+        let config_path = tmp.path().join(JBS_CONFIG_RELATIVE_PATH);
         std::fs::create_dir_all(config_path.parent().unwrap()).unwrap();
         std::fs::write(&config_path, b"user-config").unwrap();
 
-        let preserved = preserve_file_if_exists(tmp.path(), BPP_CONFIG_RELATIVE_PATH)
+        let preserved = preserve_file_if_exists(tmp.path(), JBS_CONFIG_RELATIVE_PATH)
             .unwrap()
             .expect("expected preserved config");
 
-        assert_eq!(preserved.relative_path, BPP_CONFIG_RELATIVE_PATH);
+        assert_eq!(preserved.relative_path, JBS_CONFIG_RELATIVE_PATH);
         assert_eq!(preserved.contents, b"user-config");
     }
 
@@ -584,14 +644,14 @@ mod tests {
     fn test_restore_preserved_file_recreates_parent_directory() {
         let tmp = tempfile::tempdir().unwrap();
         let preserved = PreservedFile {
-            relative_path: BPP_CONFIG_RELATIVE_PATH,
+            relative_path: JBS_CONFIG_RELATIVE_PATH,
             contents: b"user-config".to_vec(),
         };
 
         restore_preserved_file(tmp.path(), &preserved).unwrap();
 
         assert_eq!(
-            std::fs::read(tmp.path().join(BPP_CONFIG_RELATIVE_PATH)).unwrap(),
+            std::fs::read(tmp.path().join(JBS_CONFIG_RELATIVE_PATH)).unwrap(),
             b"user-config"
         );
     }

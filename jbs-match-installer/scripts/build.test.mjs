@@ -218,9 +218,9 @@ test('macOS resource signing applies Developer ID timestamp only to Mach-O files
     source ./build.sh
     payload="$(mktemp -d)"
     trap 'rm -rf "$payload"' EXIT
-    mkdir -p "$payload/BepInEx/plugins"
+    mkdir -p "$payload/BepInEx/plugins/BazzarJBSMatch"
     touch "$payload/libdoorstop.dylib"
-    touch "$payload/BepInEx/plugins/libe_sqlite3.dylib"
+    touch "$payload/BepInEx/plugins/BazzarJBSMatch/libe_sqlite3.dylib"
     touch "$payload/readme.txt"
     APPLE_SIGNING_IDENTITY='Developer ID Application: Example Builder (TEAMID1234)'
     export APPLE_SIGNING_IDENTITY
@@ -246,7 +246,7 @@ test('macOS resource signing applies Developer ID timestamp only to Mach-O files
     'codesign|--force --options runtime --timestamp --sign Developer ID Application: Example Builder (TEAMID1234)'
   );
   expect(output).toContain('libdoorstop.dylib');
-  expect(output).toContain('BepInEx/plugins/libe_sqlite3.dylib');
+  expect(output).toContain('BepInEx/plugins/BazzarJBSMatch/libe_sqlite3.dylib');
   expect(output).not.toContain('readme.txt');
 });
 

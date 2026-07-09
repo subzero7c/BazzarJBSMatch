@@ -38,6 +38,23 @@ internal static class RandomHeroSkinPoolRefreshViewPatch
 [HarmonyPatch(typeof(CosmeticsListManager), "OnRandomizeToggleChanged")]
 internal static class RandomHeroSkinPoolTogglePatch
 {
+    [HarmonyPrepare]
+    private static bool Prepare()
+    {
+        var method = AccessTools.DeclaredMethod(
+            typeof(CosmeticsListManager),
+            "OnRandomizeToggleChanged"
+        );
+        if (method != null)
+            return true;
+
+        BppLog.Warn(
+            "RandomHeroSkinPool",
+            "Skipping randomize-toggle patch because CosmeticsListManager.OnRandomizeToggleChanged is not present in this game version."
+        );
+        return false;
+    }
+
     [HarmonyPostfix]
     private static void Postfix(CosmeticsListManager __instance)
     {

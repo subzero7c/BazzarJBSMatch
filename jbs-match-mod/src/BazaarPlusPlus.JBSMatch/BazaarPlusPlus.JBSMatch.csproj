@@ -91,21 +91,23 @@
     <Publicize Include="TheBazaarRuntime" />
   </ItemGroup>
 
-  <!-- Debug: copy DLL and locale files to BepInEx plugins -->
+  <!-- Debug: copy DLL and locale files to the JBSMatch mod directory -->
   <Target
     Name="CopyToBepInExPlugins"
     AfterTargets="Build"
     Condition="'$(Configuration)' == 'Debug' and '$(GamePath)' != ''"
   >
+    <MakeDir Directories="$(GamePath)\BepInEx\plugins\BazzarJBSMatch" />
     <Copy
       SourceFiles="$(TargetDir)$(TargetName).dll"
-      DestinationFiles="$(GamePath)\BepInEx\plugins\$(TargetName).dll"
+      DestinationFiles="$(GamePath)\BepInEx\plugins\BazzarJBSMatch\$(TargetName).dll"
     />
-    <MakeDir Directories="$(GamePath)\BepInEx\plugins\JBSMatch\locales" />
+    <MakeDir Directories="$(GamePath)\BepInEx\plugins\BazzarJBSMatch\locales" />
     <Copy
       SourceFiles="$(MSBuildThisFileDirectory)..\..\locales\zh-CN.json;$(MSBuildThisFileDirectory)..\..\locales\en-US.json"
-      DestinationFolder="$(GamePath)\BepInEx\plugins\JBSMatch\locales"
+      DestinationFolder="$(GamePath)\BepInEx\plugins\BazzarJBSMatch\locales"
     />
-    <Message Text="[JBSMatch] Copied DLL and locale files to BepInEx plugins." Importance="high" />
+    <Message Text="[JBSMatch] Copied DLL and locale files to BepInEx/plugins/BazzarJBSMatch." Importance="high" />
   </Target>
+
 </Project>

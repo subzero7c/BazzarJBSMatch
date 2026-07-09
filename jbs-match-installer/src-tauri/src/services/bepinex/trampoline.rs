@@ -120,7 +120,6 @@ mod imp {
 
     /// Resolved bundle paths derived from the bundle's current `CFBundleExecutable`.
     pub(super) struct BundleLayout {
-        pub(super) app_path: PathBuf,
         pub(super) exe_path: PathBuf,
         pub(super) orig_path: PathBuf,
     }
@@ -139,11 +138,7 @@ mod imp {
         let macos_dir = app_path.join("Contents/MacOS");
         let exe_path = macos_dir.join(&exe_name);
         let orig_path = macos_dir.join(format!("{exe_name}.orig"));
-        Ok(BundleLayout {
-            app_path,
-            exe_path,
-            orig_path,
-        })
+        Ok(BundleLayout { exe_path, orig_path })
     }
 
     fn read_cf_bundle_executable(info_plist: &Path) -> Result<String, String> {
@@ -332,29 +327,26 @@ mod imp {
         )
     }
 
-    fn seal_bundle(app: &Path) -> Result<(), String> {
-        // NO --deep: re-signing the bundle main + sealing resources, without
-        // re-signing the nested `.orig` (which would strip its entitlements).
+    fn sign_stub_binary(exe: &Path) -> Result<(), String> {
         run_codesign(
             &[
                 "--force".as_ref(),
                 "--sign".as_ref(),
                 "-".as_ref(),
-                app.as_os_str(),
+                exe.as_os_str(),
             ],
-            &format!("seal {}", app.display()),
+            &format!("sign {}", exe.display()),
         )
     }
 
-    fn verify_bundle(app: &Path) -> Result<(), String> {
+    fn verify_binary(path: &Path) -> Result<(), String> {
         run_codesign(
             &[
                 "--verify".as_ref(),
-                "--deep".as_ref(),
                 "--strict".as_ref(),
-                app.as_os_str(),
+                path.as_os_str(),
             ],
-            &format!("verify {}", app.display()),
+            &format!("verify {}", path.display()),
         )
     }
 
@@ -410,8 +402,9 @@ mod imp {
         if is_trampolined(game_path)? {
             disable_prefix_launcher(game_path);
             sign_real_binary(&layout.orig_path)?;
-            seal_bundle(&layout.app_path)?;
-            verify_bundle(&layout.app_path)?;
+            sign_stub_binary(&layout.exe_path)?;
+            verify_binary(&layout.orig_path)?;
+            verify_binary(&layout.exe_path)?;
             return Ok(());
         }
 
@@ -445,8 +438,9 @@ mod imp {
             swap_in_stub(&layout, &stub)?; // rename real -> .orig (if needed) + drop stub
             disable_prefix_launcher(game_path);
             sign_real_binary(&layout.orig_path)?;
-            seal_bundle(&layout.app_path)?;
-            verify_bundle(&layout.app_path)?;
+            sign_stub_binary(&layout.exe_path)?;
+            verify_binary(&layout.orig_path)?;
+            verify_binary(&layout.exe_path)?;
             Ok(())
         })();
 
@@ -454,10 +448,8 @@ mod imp {
             Ok(()) => Ok(()),
             Err(err) => match restore_vanilla_layout(&layout) {
                 Ok(()) => {
-                    // Re-seal so a rollback that runs after sign/seal still leaves a
-                    // self-consistent (codesign --verify-clean) vanilla bundle.
                     // Best-effort: codesign was proven available at step 0.
-                    let _ = seal_bundle(&layout.app_path);
+                    let _ = sign_stub_binary(&layout.exe_path);
                     Err(err)
                 }
                 Err(_) if layout.exe_path.exists() => Err(err),
@@ -479,8 +471,9 @@ mod imp {
                 );
             }
             restore_vanilla_layout(&layout)?;
-            // Re-seal so the bundle signature matches its now-real main executable.
-            seal_bundle(&layout.app_path)?;
+            // Re-sign the restored main executable so the bundle can launch after
+            // the trampoline is removed.
+            sign_stub_binary(&layout.exe_path)?;
             return Ok(());
         }
 

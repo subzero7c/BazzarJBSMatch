@@ -8,7 +8,7 @@ using TheBazaar;
 
 namespace BazaarPlusPlus.Patches.Combat;
 
-[HarmonyPatch(typeof(NetMessageProcessor), "ReceiveOrQueue")]
+[HarmonyPatch(typeof(NetMessageProcessor), "ReceiveOrQueue", new[] { typeof(INetMessage) })]
 internal static class CombatReplayCapturePatch
 {
     [HarmonyPostfix]

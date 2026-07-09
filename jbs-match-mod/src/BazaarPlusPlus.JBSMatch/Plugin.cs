@@ -5,7 +5,6 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BazaarPlusPlus.JBSMatch.Diagnostics;
-using BazaarPlusPlus.JBSMatch.Game.Testing;
 using BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
 using HarmonyLib;
 
@@ -15,24 +14,28 @@ namespace BazaarPlusPlus.JBSMatch;
 public sealed class Plugin : BaseUnityPlugin
 {
     private readonly Harmony _harmony = new("bazaarplusplus.jbsmatch");
+    private ConfigFile? _jbsConfigFile;
     private bool _patchesApplied;
 
     private void Awake()
     {
         try
         {
+            var modRoot = JbsPaths.ResolveModRoot(typeof(Plugin).Assembly.Location);
             JbsLog.Install(Logger);
-            JbsLog.InitializeFileLogging(System.IO.Path.GetDirectoryName(Info.Location));
-            JbsConfig.Initialize(Config);
-            JbsLocalization.Initialize(System.IO.Path.GetDirectoryName(Info.Location));
+            JbsLog.InitializeFileLogging(modRoot);
+            _jbsConfigFile = JbsConfig.Open(modRoot);
+            JbsConfig.Initialize(_jbsConfigFile);
+            JbsLocalization.Initialize(modRoot);
             TournamentTitleToggleController.Ensure(gameObject);
+            ServerEnvironmentToggleController.Ensure(gameObject);
             TournamentChatButtonController.Ensure(gameObject);
-            ShopClickBlockerToggleController.Ensure(gameObject);
+            JbsConfig.SetBlockShopClicksTestMode(false);
             TournamentRoomAutoCloseController.Ensure(gameObject);
             JbsNativeTournamentRoomWatcher.Ensure(gameObject);
             TournamentUiControlDumper.Ensure(
                 gameObject,
-                System.IO.Path.GetDirectoryName(Info.Location) ?? "."
+                modRoot
             );
 
             _harmony.PatchAll(typeof(Plugin).Assembly);

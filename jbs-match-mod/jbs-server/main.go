@@ -292,22 +292,89 @@ func (s *server) getOrCreateChatRoom(code string) *chatRoom {
 }
 
 func (s *server) cleanupRoomIfEmpty(code string) {
+	if s.deleteRoomIfNoChatParticipants(code) {
+		log.Printf("[%s] room reclaimed: no chat participants", code)
+	}
+}
+
+func (s *server) deleteRoomIfNoChatParticipants(code string) bool {
+	s.mu.Lock()
+	cr := s.chatRooms[code]
+	if cr == nil {
+		delete(s.matchRooms, code)
+		delete(s.roomMetas, code)
+		s.mu.Unlock()
+		return true
+	}
+	s.mu.Unlock()
+
+	cr.mu.Lock()
+	defer cr.mu.Unlock()
+	if len(cr.sessions) > 0 {
+		return false
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	chatCount := 0
-	if cr := s.chatRooms[code]; cr != nil {
-		chatCount = cr.count()
+	if s.chatRooms[code] != cr {
+		return false
 	}
-
-	if chatCount > 0 {
-		return
-	}
-
 	delete(s.matchRooms, code)
 	delete(s.chatRooms, code)
 	delete(s.roomMetas, code)
-	log.Printf("[%s] room reclaimed: no chat participants", code)
+	return true
+}
+
+func (s *server) cleanupStaleLobbyRooms(now time.Time) {
+	s.mu.Lock()
+	type candidate struct {
+		code string
+		meta *roomMeta
+		cr   *chatRoom
+	}
+	candidates := make([]candidate, 0, len(s.roomMetas))
+	for code, meta := range s.roomMetas {
+		if meta == nil || meta.System {
+			continue
+		}
+		candidates = append(candidates, candidate{code: code, meta: meta, cr: s.chatRooms[code]})
+	}
+	s.mu.Unlock()
+
+	staleCodes := make([]string, 0)
+	for _, c := range candidates {
+		if c.cr != nil {
+			continue
+		}
+		withinJoinGrace := c.meta.ReportedCount > 0 &&
+			!c.meta.CreatedAt.IsZero() &&
+			now.Sub(c.meta.CreatedAt) < roomListGrace
+		if !withinJoinGrace {
+			staleCodes = append(staleCodes, c.code)
+		}
+	}
+
+	reclaimedCodes := make([]string, 0, len(staleCodes))
+	for _, code := range staleCodes {
+		s.mu.Lock()
+		meta := s.roomMetas[code]
+		isSystem := meta != nil && meta.System
+		withinJoinGrace := meta != nil &&
+			meta.ReportedCount > 0 &&
+			!meta.CreatedAt.IsZero() &&
+			now.Sub(meta.CreatedAt) < roomListGrace
+		s.mu.Unlock()
+		if meta == nil || isSystem || withinJoinGrace {
+			continue
+		}
+		if s.deleteRoomIfNoChatParticipants(code) {
+			reclaimedCodes = append(reclaimedCodes, code)
+		}
+	}
+
+	for _, code := range reclaimedCodes {
+		log.Printf("[%s] room reclaimed: stale lobby without chat participants", code)
+	}
 }
 
 // ── HTTP handlers ─────────────────────────────────────────────
@@ -622,6 +689,8 @@ func (s *server) handleReportRoomCount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
+	s.cleanupStaleLobbyRooms(time.Now())
+
 	// Snapshot metadata under lock, then query chatRooms without holding lock
 	s.mu.Lock()
 	type entry struct {
@@ -647,29 +716,18 @@ func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 		AutoStartOnFull bool   `json:"autoStartOnFull"`
 	}
 	rooms := make([]roomResponse, 0, len(entries))
-	staleCodes := make([]string, 0)
-	now := time.Now()
 	for _, e := range entries {
 		var count int
 		if e.cr == nil {
 			if e.meta.System && e.meta.ReportedCount > 0 {
 				count = e.meta.ReportedCount
 			} else {
-				withinJoinGrace := e.meta.ReportedCount > 0 &&
-					!e.meta.CreatedAt.IsZero() &&
-					now.Sub(e.meta.CreatedAt) < roomListGrace
-				if withinJoinGrace {
-					count = e.meta.ReportedCount
-				} else {
-					staleCodes = append(staleCodes, e.code)
-					continue
-				}
+				count = e.meta.ReportedCount
 			}
 		} else {
 			count = e.cr.count()
 		}
 		if count <= 0 {
-			staleCodes = append(staleCodes, e.code)
 			continue
 		}
 		rooms = append(rooms, roomResponse{
@@ -683,13 +741,12 @@ func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 			AutoStartOnFull: e.meta.AutoStartOnFull,
 		})
 	}
-	for _, code := range staleCodes {
-		s.cleanupRoomIfEmpty(code)
-	}
 	writeJSON(w, 200, rooms)
 }
 
 func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
+	s.cleanupStaleLobbyRooms(time.Now())
+
 	s.mu.Lock()
 	type entry struct {
 		meta *roomMeta

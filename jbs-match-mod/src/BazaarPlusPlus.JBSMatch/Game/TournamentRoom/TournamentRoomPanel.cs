@@ -23,10 +23,13 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private const float MinPanelWidth = 720f;
     private const float MinPanelHeight = 520f;
     private const float PanelEdgePadding = 18f;
+    private const float RoomListPanelWidthScale = 0.72f;
+    private const float RoomListPanelMaxWidth = 1120f;
+    private const float RoomListBottomMenuReservedHeight = 152f;
     private const float ResizeHandleSize = 32f;
     private const float EdgeDockButtonWidth = 96f;
     private const float EdgeDockButtonHeight = 64f;
-    private const float RoomListAutoRefreshInterval = 3f;
+    private const float RoomListAutoRefreshInterval = 10f;
     private const string LogCategory = "TournamentPanel";
 
     private static readonly Color PanelBackground = Rgba(0.07f, 0.075f, 0.09f, 0.99f);
@@ -161,11 +164,31 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return;
         }
 
+        _instance._panelBoundsInitialized = false;
+        _instance._panelBoundsUserAdjusted = false;
         _instance.SetVisible(true);
         _instance.BringToFront();
     }
 
     internal static void Close() => _instance?.SetVisible(false);
+
+    internal static void PrepareForServerEnvironmentSwitch()
+    {
+        if (_instance == null)
+            return;
+
+        if (_instance._currentRoom != null)
+            _instance.LeaveRoomAndReturnToList("Server environment switched");
+    }
+
+    internal static void RefreshAfterServerEnvironmentSwitch()
+    {
+        if (_instance == null || !_instance._visible)
+            return;
+
+        _instance.ShowRoomListView();
+        _instance.RefreshRoomList();
+    }
 
     internal static void LeaveForNativeLobbyCancelled()
     {
@@ -440,7 +463,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatView?.SetDisplay(false);
         if (_headerTitle != null)
             _headerTitle.text = JbsLocalization.Get("tournament.title");
-        _nextRoomListAutoRefreshTime = 0f;
+        ResumeRoomListAutoRefresh();
+        if (!_panelBoundsUserAdjusted)
+        {
+            _panelBoundsInitialized = false;
+            EnsurePanelBounds();
+        }
         RefreshChatToggleButtonLabel();
     }
 
@@ -452,6 +480,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _currentPlayerIsHost = isHost;
         _roomListView?.SetDisplay(false);
         _chatView?.SetDisplay(true);
+        PauseRoomListAutoRefresh();
         if (_headerTitle != null)
             _headerTitle.text = JbsLocalization.Get("tournament.title");
         RefreshHostControls();
@@ -474,6 +503,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     {
         _roomListView?.SetDisplay(false);
         _chatView?.SetDisplay(true);
+        PauseRoomListAutoRefresh();
         if (_headerTitle != null)
             _headerTitle.text = JbsLocalization.Get("tournament.title");
         RefreshHostControls();
@@ -481,6 +511,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         RefreshChatRoomHeader();
         RebuildPlayerList();
     }
+
+    private void ResumeRoomListAutoRefresh() => _nextRoomListAutoRefreshTime = 0f;
+
+    private void PauseRoomListAutoRefresh() => _nextRoomListAutoRefreshTime = float.PositiveInfinity;
 
     private bool HasActiveChatRoom() =>
         _currentRoom != null && _chatClient?.IsConnected == true;
@@ -868,10 +902,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _copyRoomIdButton.style.width = 150f;
         chatHeader.Add(_copyRoomIdButton);
 
-        var createButton = CreateButton(JbsLocalization.Get("tournament.button.create_room"), OnCreateRoomClicked, GoodButtonBackground);
-        createButton.style.width = 170f;
-        createButton.style.marginLeft = 8f;
-        chatHeader.Add(createButton);
+        var leaveHeaderButton = CreateButton(JbsLocalization.Get("tournament.button.leave_room"), OnLeaveRoom, DangerButtonBackground);
+        leaveHeaderButton.style.width = 170f;
+        leaveHeaderButton.style.marginLeft = 8f;
+        chatHeader.Add(leaveHeaderButton);
 
         _disbandRoomButton = CreateButton(JbsLocalization.Get("tournament.button.disband_room"), OnDisbandRoom, DangerButtonBackground);
         _disbandRoomButton.style.width = 150f;
@@ -2357,7 +2391,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                 {
                     var left = rootWidth * 0.5f + localLeft;
                     var top = rootHeight * 0.5f - localTop;
-                    return new Rect(left, top, width, Mathf.Max(MinPanelHeight, height));
+                    var roomListWidth = Mathf.Min(RoomListPanelMaxWidth, width * RoomListPanelWidthScale);
+                    var bottom = Mathf.Max(
+                        top + MinPanelHeight,
+                        rootHeight - RoomListBottomMenuReservedHeight
+                    );
+                    return new Rect(left, top, roomListWidth, Mathf.Max(MinPanelHeight, bottom - top));
                 }
             }
         }

@@ -25,17 +25,17 @@ internal sealed class TournamentUiControlDumper : MonoBehaviour
     private float _nextScanTime;
     private string _lastSignature = string.Empty;
 
-    internal static void Ensure(GameObject host, string pluginDir)
+    internal static void Ensure(GameObject host, string modRoot)
     {
         var dumper =
             host.GetComponent<TournamentUiControlDumper>()
             ?? host.AddComponent<TournamentUiControlDumper>();
-        dumper.Initialize(pluginDir);
+        dumper.Initialize(modRoot);
     }
 
-    private void Initialize(string pluginDir)
+    private void Initialize(string modRoot)
     {
-        var dumpDir = Path.Combine(pluginDir, "JBSMatch", "ui-dumps");
+        var dumpDir = Path.Combine(modRoot, "ui-dumps");
         Directory.CreateDirectory(dumpDir);
         _outputPath = Path.Combine(dumpDir, "tournament-ui-controls.md");
     }
