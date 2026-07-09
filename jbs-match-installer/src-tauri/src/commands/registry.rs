@@ -8,7 +8,6 @@ macro_rules! with_commands {
             (commands::install, get_install_state),
             (commands::install, choose_game_directory),
             (commands::install, install_mod),
-            (commands::install, reset_bpp_data),
             (commands::install, uninstall_mod),
             (commands::install, launch_game),
             (commands::install, cancel_tempo_launch),
@@ -103,6 +102,6 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(parsed, names);
-        assert_eq!(names.len(), 23);
+        assert_eq!(names.len(), 22);
     }
 }

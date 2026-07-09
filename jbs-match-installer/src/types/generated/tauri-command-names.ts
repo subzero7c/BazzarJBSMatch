@@ -5,7 +5,6 @@ export const TAURI_COMMAND_NAMES = [
   'get_install_state',
   'choose_game_directory',
   'install_mod',
-  'reset_bpp_data',
   'uninstall_mod',
   'launch_game',
   'cancel_tempo_launch',
@@ -31,7 +30,6 @@ export type TauriCommandName =
   | 'get_install_state'
   | 'choose_game_directory'
   | 'install_mod'
-  | 'reset_bpp_data'
   | 'uninstall_mod'
   | 'launch_game'
   | 'cancel_tempo_launch'

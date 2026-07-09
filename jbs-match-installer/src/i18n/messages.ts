@@ -45,8 +45,6 @@ const zh = {
 
   // Navigation rail
   navInstall: '安装',
-  navHistory: '战绩',
-  navStream: '直播',
   navAbout: '关于',
 
   // Shared actions
@@ -71,8 +69,6 @@ const zh = {
   recheck: '重新检测',
   actionInstall: '安装',
   actionReinstall: '重新安装',
-  actionResetData: '重置本地数据',
-  actionNoResettableData: '暂无本地数据',
   actionUninstall: '卸载',
   launchGame: '启动游戏',
   installed: '已安装',
@@ -85,23 +81,6 @@ const zh = {
   modNeedsReinstall: '需要重新安装',
   modNotInstalled: '尚未安装',
   installDone: '安装完成',
-  resetDataConfirmTitle: '重置本地数据',
-  resetDataConfirmBody:
-    '这会删除 The Bazaar 安装目录中 BazaarPlusPlus JBSMatchV4 下的本地数据库、截图和战斗回放视频。',
-  resetDataConfirmKeepsInstall:
-    '不会卸载 The Bazaar，也不会卸载 BazaarPlusPlus JBSMatch 模组。',
-  resetDataConfirmGameClosed: '请先退出 The Bazaar，避免数据文件仍被占用。',
-  resetDataConfirmAcknowledge: '我知道这些本地数据会被删除。',
-  resetDataConfirmAction: '删除本地数据',
-  resetDataDone: '本地数据已删除',
-  resetDataNothingToDelete: '未找到可重置的本地数据',
-  resetDataBlockedByGame: 'The Bazaar 仍在运行。请先退出游戏，再重置本地数据。',
-  resetDataPartialFailure:
-    '有 {count} 个本地数据项目未能删除。请关闭游戏和直播来源后重试。',
-  resetDataFailureDetails: '查看未删除项目',
-  resetDataFailureCopy: '复制诊断信息',
-  resetDataFailureCopied: '已复制',
-  resetDataFailureCopyFailed: '复制失败，请手动选择文本复制',
   uninstallDone: '卸载完成',
   selectGameDirFirst: '请先选择 The Bazaar 安装目录。',
   tempoLaunchHint: '将通过 Tempo Launcher 启动：弹出 Tempo 窗口后请点击 PLAY。',
@@ -127,10 +106,10 @@ const zh = {
     '检测到游戏文件被还原，请先点击"重新安装"修复后再启动。',
 
   // Install confirmation modal
-  installModalTitle: '安装 BazaarPlusPlus JBSMatch',
+  installModalTitle: '安装 Bazaar JBSMatch',
   tutorialKicker: '使用教程',
   installModalBody:
-    '安装会写入 BazaarPlusPlus JBSMatch 与 BepInEx 组件（BepInEx 用于让插件在游戏内运行）。',
+    '安装会写入 Bazaar JBSMatch 与 BepInEx 组件（BepInEx 用于让插件在游戏内运行）。',
   viewTutorial: '查看教程',
   installSteamNotice:
     '安装前请先关闭 Steam，以确保启动项正确写入；如果 Steam 正在运行，请手动退出后再继续。',
@@ -149,7 +128,7 @@ const zh = {
   headerCheckFailed: '检查失败',
   updateModalKicker: '应用更新',
   updateModalTitle: '发现新版本',
-  updateModalBody: 'BazaarPlusPlus JBSMatch {version} 已可用。',
+  updateModalBody: 'Bazaar JBSMatch {version} 已可用。',
   updateModalLater: '稍后',
   updateInstall: '下载并安装',
   updateNotesLabel: '更新内容',
@@ -281,8 +260,6 @@ const en: Record<MessageKey, string> = {
   supportLine2: 'If you like, leave a supporter ID in the note',
 
   navInstall: 'Install',
-  navHistory: 'History',
-  navStream: 'Stream',
   navAbout: 'About',
 
   close: 'Close',
@@ -304,8 +281,6 @@ const en: Record<MessageKey, string> = {
   recheck: 'Re-detect',
   actionInstall: 'Install',
   actionReinstall: 'Reinstall',
-  actionResetData: 'Reset Local Data',
-  actionNoResettableData: 'No Local Data',
   actionUninstall: 'Uninstall',
   launchGame: 'Launch Game',
   installed: 'Installed',
@@ -318,25 +293,6 @@ const en: Record<MessageKey, string> = {
   modNeedsReinstall: 'Reinstall required',
   modNotInstalled: 'Not installed yet',
   installDone: 'Install complete',
-  resetDataConfirmTitle: 'Reset Local Data',
-  resetDataConfirmBody:
-    'This deletes the local database, screenshots, and combat replay videos under BazaarPlusPlus JBSMatchV4 in The Bazaar install directory.',
-  resetDataConfirmKeepsInstall:
-    'This does not uninstall The Bazaar or the BazaarPlusPlus JBSMatch mod.',
-  resetDataConfirmGameClosed:
-    'Quit The Bazaar first so data files are not held open.',
-  resetDataConfirmAcknowledge: 'I understand this local data will be deleted.',
-  resetDataConfirmAction: 'Delete Local Data',
-  resetDataDone: 'Local data deleted',
-  resetDataNothingToDelete: 'No resettable local data found',
-  resetDataBlockedByGame:
-    'The Bazaar is still running. Quit the game before resetting local data.',
-  resetDataPartialFailure:
-    '{count} local data item(s) could not be deleted. Close the game and stream sources, then try again.',
-  resetDataFailureDetails: 'Show undeleted items',
-  resetDataFailureCopy: 'Copy Diagnostics',
-  resetDataFailureCopied: 'Copied',
-  resetDataFailureCopyFailed: 'Copy failed. Select the text and copy manually.',
   uninstallDone: 'Uninstall complete',
   selectGameDirFirst: 'Select The Bazaar install directory first.',
   tempoLaunchHint:
@@ -365,10 +321,10 @@ const en: Record<MessageKey, string> = {
   tempoInstallNeedsRepair:
     'Game files were reverted. Click Reinstall to repair before launching.',
 
-  installModalTitle: 'Install BazaarPlusPlus JBSMatch',
+  installModalTitle: 'Install Bazaar JBSMatch',
   tutorialKicker: 'Tutorial',
   installModalBody:
-    'Installation writes the BazaarPlusPlus JBSMatch and BepInEx components (BepInEx lets the plugin run inside the game).',
+    'Installation writes the Bazaar JBSMatch and BepInEx components (BepInEx lets the plugin run inside the game).',
   viewTutorial: 'View tutorial',
   installSteamNotice:
     'Please close Steam before installing so the launch options are written correctly. If Steam is running, quit it manually before continuing.',
@@ -387,7 +343,7 @@ const en: Record<MessageKey, string> = {
   headerCheckFailed: 'Check failed',
   updateModalKicker: 'App Update',
   updateModalTitle: 'Update Available',
-  updateModalBody: 'BazaarPlusPlus JBSMatch {version} is available.',
+  updateModalBody: 'Bazaar JBSMatch {version} is available.',
   updateModalLater: 'Later',
   updateInstall: 'Download & Install',
   updateNotesLabel: "What's new",
@@ -481,7 +437,7 @@ const en: Record<MessageKey, string> = {
   dbMissing: 'DB Missing',
 
   aboutAppLabel: 'App',
-  aboutBppLabel: 'BPP',
+  aboutBppLabel: 'Plugin',
   aboutCredits: 'Credits',
   aboutLicenses: 'Licenses'
 };

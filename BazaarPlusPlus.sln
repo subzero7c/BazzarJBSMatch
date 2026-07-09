@@ -4,7 +4,7 @@ VisualStudioVersion = 17.5.2.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bazzarplusplus-jbs-server-mod", "bazzarplusplus-jbs-server-mod", "{DA5FBE12-875D-C94D-B12F-8D57B8616D91}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "jbs-match-mod", "jbs-match-mod", "{DA5FBE12-875D-C94D-B12F-8D57B8616D91}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bazaarplusplus-mod", "bazaarplusplus-mod", "{D8E074E9-44A1-C78D-4EE7-D32B689668C4}"
 EndProject
@@ -12,7 +12,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BazaarPlusPlus.Mod.Tests", 
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{1D32ACFF-D4C5-CED0-2918-DB748D9F7B51}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BazaarPlusPlus.JbsServer", "bazzarplusplus-jbs-server-mod\src\BazaarPlusPlus.JbsServer\BazaarPlusPlus.JbsServer.csproj", "{08665750-D20E-B59F-7FD5-1D4F921B6740}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BazaarPlusPlus.JBSMatch", "jbs-match-mod\src\BazaarPlusPlus.JBSMatch\BazaarPlusPlus.JBSMatch.csproj", "{08665750-D20E-B59F-7FD5-1D4F921B6740}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{3A33007A-3D7E-4FD3-48AF-6CB43444D372}"
 EndProject

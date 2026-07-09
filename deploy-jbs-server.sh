@@ -8,11 +8,11 @@ set -Eeuo pipefail
 #   sudo PORT=8787 bash deploy-jbs-server.sh
 #   sudo REPO_URL=https://github.com/your/repo.git BRANCH=main bash deploy-jbs-server.sh
 #
-# Defaults deploy bazzarplusplus-jbs-server-mod to /opt/bazaarplusplus-jbs-server
-# and manages it with systemd service bazaarplusplus-jbs-server.service.
+# Defaults deploy jbs-match-mod to /opt/bazaarplusplus-jbsmatch-server
+# and manages it with systemd service bazaarplusplus-jbsmatch-server.service.
 
-APP_NAME="${APP_NAME:-bazaarplusplus-jbs-server}"
-SERVICE_NAME="${SERVICE_NAME:-bazaarplusplus-jbs-server}"
+APP_NAME="${APP_NAME:-bazaarplusplus-jbsmatch-server}"
+SERVICE_NAME="${SERVICE_NAME:-bazaarplusplus-jbsmatch-server}"
 APP_DIR="${APP_DIR:-/opt/${APP_NAME}}"
 DEPLOY_USER="${DEPLOY_USER:-${APP_NAME}}"
 PORT="${PORT:-8787}"
@@ -43,19 +43,19 @@ need_root() {
 
 detect_source_dir() {
   if [ -n "$SOURCE_DIR" ]; then
-    [ -d "$SOURCE_DIR/bazzarplusplus-jbs-server-mod/jbs-server" ] || die "SOURCE_DIR is not a BazaarPlusPlus repo: $SOURCE_DIR"
+    [ -d "$SOURCE_DIR/jbs-match-mod/jbs-server" ] || die "SOURCE_DIR is not a BazaarPlusPlus repo: $SOURCE_DIR"
     printf '%s\n' "$SOURCE_DIR"
     return
   fi
 
   local script_dir
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [ -d "$script_dir/bazzarplusplus-jbs-server-mod/jbs-server" ]; then
+  if [ -d "$script_dir/jbs-match-mod/jbs-server" ]; then
     printf '%s\n' "$script_dir"
     return
   fi
 
-  if [ -d "$PWD/bazzarplusplus-jbs-server-mod/jbs-server" ]; then
+  if [ -d "$PWD/jbs-match-mod/jbs-server" ]; then
     printf '%s\n' "$PWD"
     return
   fi
@@ -115,13 +115,13 @@ sync_source() {
       --exclude 'bazaarplusplus-mod' \
       --exclude 'bazaarplusplus-installer' \
       --exclude 'tests' \
-      "$src/bazzarplusplus-jbs-server-mod/" "$APP_DIR/.build/"
+      "$src/jbs-match-mod/" "$APP_DIR/.build/"
   else
     [ -n "$REPO_URL" ] || die "No local source found. Run from the repo root or set REPO_URL=https://..."
     log "Cloning $REPO_URL ($BRANCH)"
     rm -rf "$APP_DIR/.repo"
     git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$APP_DIR/.repo"
-    rsync -a --delete "$APP_DIR/.repo/bazzarplusplus-jbs-server-mod/" "$APP_DIR/.build/"
+    rsync -a --delete "$APP_DIR/.repo/jbs-match-mod/" "$APP_DIR/.build/"
     rm -rf "$APP_DIR/.repo"
   fi
 
@@ -147,7 +147,7 @@ write_systemd_service() {
   log "Writing systemd service"
   cat >/etc/systemd/system/"$SERVICE_NAME".service <<EOF
 [Unit]
-Description=BazaarPlusPlus JBS Server
+Description=BazaarPlusPlus JBSMatch Server
 After=network-online.target
 Wants=network-online.target
 

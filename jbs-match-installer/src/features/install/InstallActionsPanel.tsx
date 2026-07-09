@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  AlertTriangle,
   DownloadCloud,
   Loader2,
   Play,
@@ -11,7 +10,6 @@ import {
 import type { useInstallPage } from './useInstallPage';
 import { InstallActionButton } from './InstallActionButton';
 import { InstallFactItem } from './InstallFactItem';
-import { ResetDataFailureDetails } from './ResetDataFailureDetails';
 import { useI18n } from '../../i18n/LocaleProvider';
 
 type InstallPage = ReturnType<typeof useInstallPage>;
@@ -19,13 +17,11 @@ type InstallPage = ReturnType<typeof useInstallPage>;
 export function InstallActionsPanel({
   page,
   primaryMode,
-  onOpenInstallModal,
-  onOpenResetDataModal
+  onOpenInstallModal
 }: {
   page: InstallPage;
   primaryMode: 'install' | 'reinstall' | 'launch';
   onOpenInstallModal: () => void;
-  onOpenResetDataModal: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -48,7 +44,7 @@ export function InstallActionsPanel({
 
             <ul className="flex flex-col gap-2">
               <InstallFactItem
-                label="BazaarPlusPlus JBSMatch"
+                label="Bazaar JBSMatch"
                 value={
                   page.state.mod_state.installed
                     ? t('installed')
@@ -84,31 +80,16 @@ export function InstallActionsPanel({
                 {page.error ?? page.message}
               </p>
             )}
-            {page.resetDataFailurePaths.length > 0 && (
-              <ResetDataFailureDetails paths={page.resetDataFailurePaths} />
-            )}
-
             <div className="h-px bg-gradient-to-r from-transparent via-[rgba(200,148,55,0.3)] to-transparent" />
 
-            <div className="grid grid-cols-2 gap-2 mt-auto pt-2">
-              <InstallActionButton
-                disabled={page.busy || !page.state.actions.can_reset_data}
-                busy={page.action === 'resetData'}
-                onClick={onOpenResetDataModal}
-                icon={<AlertTriangle size={14} />}
-                label={
-                  page.state.game.path_valid && !page.state.has_resettable_data
-                    ? t('actionNoResettableData')
-                    : t('actionResetData')
-                }
-                danger
-              />
+            <div className="mt-auto pt-2">
               <InstallActionButton
                 disabled={page.busy || !page.state.actions.can_uninstall}
                 busy={page.action === 'uninstall'}
                 onClick={page.uninstall}
                 icon={<Trash2 size={14} />}
                 label={t('actionUninstall')}
+                className="w-full"
                 danger
               />
             </div>

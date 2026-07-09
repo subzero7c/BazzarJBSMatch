@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createAsyncActionGate, runSingleFlightAction } from './useAsyncAction';
-import { parseResetBppDataError } from './errors';
 
 describe('runSingleFlightAction', () => {
   it('rejects a second action while the first action is still running', async () => {
@@ -49,12 +48,12 @@ describe('runSingleFlightAction', () => {
   });
 
   it('returns false and reports a mapped message when the task fails', async () => {
-    const gate = createAsyncActionGate<'resetData'>();
+    const gate = createAsyncActionGate<'install'>();
     const errors: string[] = [];
 
     const result = await runSingleFlightAction(
       gate,
-      'resetData',
+      'install',
       async () => {
         throw new Error('raw backend code');
       },
@@ -63,33 +62,11 @@ describe('runSingleFlightAction', () => {
         onError: (message) => errors.push(message),
         onActionEnd: () => undefined
       },
-      { errorMessage: () => 'localized reset error' }
+      { errorMessage: () => 'localized install error' }
     );
 
     expect(result).toBe(false);
-    expect(errors).toEqual(['localized reset error']);
+    expect(errors).toEqual(['localized install error']);
     expect(gate.current).toBeNull();
-  });
-});
-
-describe('parseResetBppDataError', () => {
-  it('parses reset data machine-code errors without exposing path payloads', () => {
-    expect(parseResetBppDataError('bpp_data_reset_blocked_by_game')).toEqual({
-      code: 'game_running'
-    });
-
-    expect(
-      parseResetBppDataError(
-        'bpp_data_reset_partial_failure:/tmp/a\u001f/tmp/b'
-      )
-    ).toEqual({
-      code: 'partial_failure',
-      paths: ['/tmp/a', '/tmp/b']
-    });
-
-    expect(parseResetBppDataError('bpp_data_reset_partial_failure:')).toEqual({
-      code: 'partial_failure',
-      paths: []
-    });
   });
 });

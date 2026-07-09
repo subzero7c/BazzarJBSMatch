@@ -11,7 +11,7 @@ import { hasTauriRuntime } from '../../api/runtime';
 import type { InstallState } from '../../types/backend';
 import type { MessageKey } from '../../i18n/messages';
 import { useI18n, type Translate } from '../../i18n/LocaleProvider';
-import { parseResetBppDataError, toErrorMessage } from '../shared/errors';
+import { toErrorMessage } from '../shared/errors';
 import { useAsyncAction } from '../shared/useAsyncAction';
 import {
   cancelTempoLaunch,
@@ -20,7 +20,6 @@ import {
   installMod,
   launchGame,
   loadInstallState,
-  resetBppData,
   uninstallMod
 } from './installApi';
 
@@ -28,7 +27,6 @@ type InstallAction =
   | 'load'
   | 'choose'
   | 'install'
-  | 'resetData'
   | 'uninstall'
   | 'launch';
 
@@ -69,12 +67,9 @@ export function useInstallPage() {
   );
   const [message, setMessage] = useState<string | null>(null);
   const flashTimer = useRef<number | null>(null);
-  const [resetDataFailurePaths, setResetDataFailurePaths] = useState<string[]>(
-    []
-  );
   const { action, error, run, busy } = useAsyncAction<InstallAction>();
 
-  // Discrete success confirmations (install/uninstall/reset done) should not
+  // Discrete success confirmations (install/uninstall done) should not
   // linger forever. Tempo launch *progress* messages are set via plain
   // setMessage and intentionally persist until the flow ends.
   const flashMessage = useCallback((next: string) => {
@@ -201,39 +196,6 @@ export function useInstallPage() {
     [flashMessage, run, state, t]
   );
 
-  const resetData = useCallback(
-    () =>
-      run(
-        'resetData',
-        async () => {
-          if (!state.has_resettable_data) {
-            setResetDataFailurePaths([]);
-            flashMessage(t('resetDataNothingToDelete'));
-            return;
-          }
-
-          const path = requireGamePath(state, t);
-          const result = await resetBppData(path);
-          setState(result.state);
-          setResetDataFailurePaths([]);
-          flashMessage(
-            result.removed_data
-              ? t('resetDataDone')
-              : t('resetDataNothingToDelete')
-          );
-        },
-        {
-          onStart: () => {
-            setMessage(null);
-            setResetDataFailurePaths([]);
-          },
-          errorMessage: (caught) =>
-            formatResetBppDataError(caught, t, setResetDataFailurePaths)
-        }
-      ),
-    [flashMessage, run, state, t]
-  );
-
   const uninstall = useCallback(
     () =>
       run(
@@ -286,11 +248,9 @@ export function useInstallPage() {
     busy: effectiveBusy,
     error,
     message,
-    resetDataFailurePaths,
     refresh,
     chooseDirectory,
     install,
-    resetData,
     uninstall,
     launch,
     cancelLaunch
@@ -302,26 +262,6 @@ function requireGamePath(state: InstallState, t: Translate) {
     throw new Error(t('selectGameDirFirst'));
   }
   return state.selected_game_path;
-}
-
-function formatResetBppDataError(
-  error: unknown,
-  t: Translate,
-  setFailurePaths: (paths: string[]) => void
-) {
-  const resetError = parseResetBppDataError(error);
-  if (resetError?.code === 'game_running') {
-    setFailurePaths([]);
-    return t('resetDataBlockedByGame');
-  }
-  if (resetError?.code === 'partial_failure') {
-    setFailurePaths(resetError.paths);
-    return t('resetDataPartialFailure', {
-      count: Math.max(1, resetError.paths.length)
-    });
-  }
-  setFailurePaths([]);
-  return toErrorMessage(error);
 }
 
 function formatTempoLaunchError(error: unknown, t: Translate) {

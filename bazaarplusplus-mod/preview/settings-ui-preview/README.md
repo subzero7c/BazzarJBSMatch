@@ -80,4 +80,4 @@
 - `bazaarplusplus-mod/src/BazaarPlusPlus/Game/Settings/Visual/BppSettingsDockVisualConstants.cs` (共享常量和布局方法)
 - `bazaarplusplus-mod/src/BazaarPlusPlus/Game/Settings/BppSettingsDockController.cs` (游戏侧主控制器)
 - `bazaarplusplus-mod/src/BazaarPlusPlus/Game/Settings/BppSettingsDockController.Presentation.cs` (游戏侧视觉呈现)
-- `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Game/TournamentRoom/TournamentSettingsDockRowController.cs` (JBS 插件锦标赛房间行)
+- `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Game/TournamentRoom/TournamentSettingsDockRowController.cs` (JBS 插件锦标赛房间行)

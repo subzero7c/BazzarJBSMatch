@@ -27,11 +27,9 @@ export const emptyInstallState: InstallState = {
   actions: {
     can_install: false,
     can_reinstall: false,
-    can_reset_data: false,
     can_uninstall: false,
     can_launch: false
   },
-  has_resettable_data: false,
   warnings: []
 };
 
@@ -53,10 +51,6 @@ export async function chooseGameDirectory() {
 
 export async function installMod(gamePath: string, compatOptIn: boolean) {
   return invokeCommand('install_mod', { gamePath, compatOptIn });
-}
-
-export async function resetBppData(gamePath: string) {
-  return invokeCommand('reset_bpp_data', { gamePath });
 }
 
 export async function uninstallMod(gamePath: string) {

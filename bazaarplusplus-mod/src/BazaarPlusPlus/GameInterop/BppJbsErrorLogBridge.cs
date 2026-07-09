@@ -9,7 +9,7 @@ internal static class BppJbsErrorLogBridge
 {
     private const BindingFlags StaticPublic = BindingFlags.Public | BindingFlags.Static;
     private const string BridgeTypeName =
-        "BazaarPlusPlus.JbsServer.JbsErrorLogBridge, BazaarPlusPlus.JbsServer";
+        "BazaarPlusPlus.JBSMatch.JbsErrorLogBridge, BazaarPlusPlus.JBSMatch";
     private const string LogCategory = "JbsErrorLogBridge";
 
     internal static void WriteTournamentError(string message, Exception? ex = null)

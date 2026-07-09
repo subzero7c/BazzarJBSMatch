@@ -7,7 +7,6 @@ import type {
   HistoryRunDetail,
   HistoryRunList,
   InstallState,
-  ResetBppDataResult,
   StreamOverlayCropSettingsPayload,
   StreamOverlayDisplayMode,
   StreamServiceStatus
@@ -36,10 +35,6 @@ export interface TauriCommandMap {
   install_mod: {
     input: { gamePath: string; compatOptIn: boolean };
     output: InstallState;
-  };
-  reset_bpp_data: {
-    input: { gamePath: string };
-    output: ResetBppDataResult;
   };
   uninstall_mod: {
     input: { gamePath: string };

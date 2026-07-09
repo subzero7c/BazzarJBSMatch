@@ -398,7 +398,7 @@ mod imp {
         // macOS process probe activates it automatically.
         if crate::services::game_process::is_bazaar_running_best_effort() {
             return Err(
-                "The Bazaar is running. Close the game before installing BazaarPlusPlus."
+                "The Bazaar is running. Close the game before installing Bazaar."
                     .to_string(),
             );
         }

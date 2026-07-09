@@ -136,7 +136,7 @@ function ShellBrand() {
             filter: 'drop-shadow(0 2px 10px rgba(205,150,60,0.28))'
           }}
         >
-          BazaarPlusPlus JBSMatch
+          Bazaar JBSMatch
         </h1>
         <p className="m-0 italic text-[13px] text-[rgba(200,170,120,0.8)]">
           {t('kicker')}
@@ -487,7 +487,7 @@ function ShellSocialLinks({
               </div>
               <div className="flex flex-col">
                 <span className="text-sm font-medium text-[#e8dcc8] group-hover:text-[#f4ead5] transition-colors">
-                  BazaarPlusPlus JBSMatch
+                  Bazaar JBSMatch
                 </span>
                 <span className="text-[10px] text-[rgba(200,170,120,0.8)]">
                   {t('bilibiliProjectSubtitle')}

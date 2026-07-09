@@ -21,10 +21,10 @@ BazaarPlusPlus/
 │       └── Game/Settings/
 │           ├── BppSettingsDockController.cs
 │           └── BppSettingsDockController.Presentation.cs
-├── bazzarplusplus-jbs-server-mod/  # 锦标赛聊天 Mod（独立 BepInEx 插件）
+├── jbs-match-mod/  # 锦标赛聊天 Mod（独立 BepInEx 插件）
 │   ├── web/
 │   │   └── chat.html               # 浏览器调试客户端
-│   └── src/BazaarPlusPlus.JbsServer/
+│   └── src/BazaarPlusPlus.JBSMatch/
 │       ├── Plugin.cs               # BepInEx 插件入口
 │       ├── JbsConfig.cs            # 配置（服务器地址等）
 │       ├── Game/TournamentRoom/
@@ -41,7 +41,7 @@ BazaarPlusPlus/
             └── SettingsDockPreview.cs
 
 # Go 服务器
-bazzarplusplus-jbs-server-mod/jbs-server/
+jbs-match-mod/jbs-server/
 ├── main.go       # 服务器全部逻辑
 ├── go.mod
 ├── go.sum
@@ -112,7 +112,7 @@ bazzarplusplus-jbs-server-mod/jbs-server/
 ### 目录结构
 
 ```
-bazzarplusplus-jbs-server-mod/
+jbs-match-mod/
 └── locales/
     ├── zh-CN.json
     └── en-US.json
@@ -168,7 +168,7 @@ $(GamePath)/BepInEx/plugins/JbsServer/locales/
 
 ```bash
 # 首次构建并启动
-cd bazzarplusplus-jbs-server-mod/jbs-server
+cd jbs-match-mod/jbs-server
 go build -o jbs-server .
 bash start.sh
 
@@ -194,19 +194,19 @@ curl http://localhost:8787/rooms
 ```bash
 # 构建（Debug 模式自动复制 DLL 到游戏 BepInEx/plugins/）
 cd /Users/starunion/zhanzhang/BazaarPlusPlus
-~/.dotnet/dotnet build bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/BazaarPlusPlus.JbsServer.csproj
+~/.dotnet/dotnet build jbs-match-mod/src/BazaarPlusPlus.JBSMatch/BazaarPlusPlus.JBSMatch.csproj
 
 # 部署生效需重启游戏
 ```
 
 **DLL 输出路径：**
 ```
-bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/bin/Debug/netstandard2.1/BazaarPlusPlus.JbsServer.dll
+jbs-match-mod/src/BazaarPlusPlus.JBSMatch/bin/Debug/netstandard2.1/BazaarPlusPlus.JBSMatch.dll
 ```
 
 **游戏插件路径（macOS）：**
 ```
-~/Library/Application Support/Steam/steamapps/common/The Bazaar/BepInEx/plugins/BazaarPlusPlus.JbsServer.dll
+~/Library/Application Support/Steam/steamapps/common/The Bazaar/BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll
 ```
 
 ---
@@ -216,7 +216,7 @@ bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/bin/Debug/netstandard
 | 状态 | 项目 |
 |------|------|
 | ✅ | 实现本地化系统（JSON 配置文件 + 读取器） |
-| ✅ | JBS server mod 可独立构建，不再编译期依赖主 Mod 输出 DLL |
+| ✅ | JBSMatch mod 可独立构建，不再编译期依赖主 Mod 输出 DLL |
 | ✅ | `/rooms`、`/match/join`、WebSocket 消息使用结构化 JSON 解析 |
 | ✅ | WebSocket 接收支持分片消息 |
 | ✅ | 玩家列表按 `userId` 维护，同名玩家不会被合并 |

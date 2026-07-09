@@ -1,26 +1,26 @@
 # 锦标赛 Mod 下一次工作清单
 
-本文档用于下一次会话直接接手锦标赛房间功能收口工作。当前状态是：UI 骨架、基础配置、本地化、房间列表、加入房间和 WebSocket 聊天链路已经有实现；JBS server mod 已可独立构建，JSON 解析、WebSocket 分片接收和基于 userId 的玩家状态已经补齐。协议闭环和部分入口整理还需要继续。
+本文档用于下一次会话直接接手锦标赛房间功能收口工作。当前状态是：UI 骨架、基础配置、本地化、房间列表、加入房间和 WebSocket 聊天链路已经有实现；JBSMatch mod 已可独立构建，JSON 解析、WebSocket 分片接收和基于 userId 的玩家状态已经补齐。协议闭环和部分入口整理还需要继续。
 
 ## 当前已实现
 
-- 设置面板和战斗菜单入口已接入，入口补丁位于 `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Patches/JbsSettingsButtonPatch.cs`。
-- 游戏内房间面板已包含房间列表、搜索、创建房间弹窗、手动房间码加入、加入房间、聊天室、玩家列表、复制房间 ID、离开房间等 UI，主要位于 `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Game/TournamentRoom/TournamentRoomPanel.cs`。
-- JBS server mod Release 构建已通过：`~/.dotnet/dotnet build bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/BazaarPlusPlus.JbsServer.csproj -c Release --no-restore`。
+- 设置面板和战斗菜单入口已接入，入口补丁位于 `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Patches/JbsSettingsButtonPatch.cs`。
+- 游戏内房间面板已包含房间列表、搜索、创建房间弹窗、手动房间码加入、加入房间、聊天室、玩家列表、复制房间 ID、离开房间等 UI，主要位于 `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Game/TournamentRoom/TournamentRoomPanel.cs`。
+- JBSMatch mod Release 构建已通过：`~/.dotnet/dotnet build jbs-match-mod/src/BazaarPlusPlus.JBSMatch/BazaarPlusPlus.JBSMatch.csproj -c Release --no-restore`。
 - JBS 设置行已移除对主 Mod DLL 的编译期依赖；它本地保留与主 Mod 设置 Dock 一致的布局常量，因此不会被主 Mod 输出 DLL 是否刷新阻塞。
 - 网络基础链路已覆盖 `GET /rooms`、`POST /match/join`、`POST /match/leave`、`POST /match/disband` 和 WebSocket 聊天收发，相关文件为：
-  - `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Game/TournamentRoom/TournamentRoomPanel.cs`
-  - `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Infrastructure/TournamentChatClient.cs`
+  - `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Game/TournamentRoom/TournamentRoomPanel.cs`
+  - `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Infrastructure/TournamentChatClient.cs`
 - `/rooms`、`/match/join` 和 WebSocket 消息已改用 `JbsJson` 结构化解析，不再依赖按字符串扫描字段。
 - WebSocket 接收已循环聚合到 `EndOfMessage`，支持服务端分片消息。
 - 玩家列表已按 `userId` 维护；同名玩家可以同时存在，join/leave/welcome 的 `count` 会刷新顶部人数与玩家列表标题。
 - Go 服务器已为每个聊天室缓存最近 50 条聊天消息，新玩家连接后会收到 `history` 消息并补齐历史聊天记录；游戏内 Mod、Unity 预览和 web 调试页都已支持解析。
 - Unity 预览界面 `bazaarplusplus-mod/preview/settings-ui-preview/Assets/SettingsDockPreview/TournamentRoomPanelPreview.cs` 已同步上述 JSON 解析、WebSocket 分片和 `userId` 玩家状态逻辑，并通过 Unity Roslyn 响应文件编译。
-- 配置项已包含功能开关和服务器地址，位于 `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/JbsConfig.cs`。
+- 配置项已包含功能开关和服务器地址，位于 `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/JbsConfig.cs`。
 - 中英文本地化文件已存在：
-  - `bazzarplusplus-jbs-server-mod/locales/zh-CN.json`
-  - `bazzarplusplus-jbs-server-mod/locales/en-US.json`
-- 浏览器调试页已包含房间列表、手动加入、聊天、玩家列表、表情选择器，位于 `bazzarplusplus-jbs-server-mod/web/chat.html`。
+  - `jbs-match-mod/locales/zh-CN.json`
+  - `jbs-match-mod/locales/en-US.json`
+- 浏览器调试页已包含房间列表、手动加入、聊天、玩家列表、表情选择器，位于 `jbs-match-mod/web/chat.html`。
 
 ## 优先级 1：协议闭环已收口
 
@@ -43,13 +43,13 @@
 需要处理：
 
 1. 决定是否保留 `TournamentEnableToggleController`。
-   - 文件：`bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Game/TournamentRoom/TournamentEnableToggleController.cs`
+   - 文件：`jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Game/TournamentRoom/TournamentEnableToggleController.cs`
    - 当前类存在，但 `JbsSettingsButtonPatch.cs` 没有挂载它。
    - 如果保留，需要在合适位置挂载；如果不保留，删除或合并到现有设置行，避免维护两套入口。
 2. 硬编码文案接入本地化。
    - 例如“锦标赛 ON/OFF”和浮动按钮“赛”。
-   - 本地化入口：`bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/JbsLocalization.cs`
-   - 文案文件：`bazzarplusplus-jbs-server-mod/locales/zh-CN.json` 和 `bazzarplusplus-jbs-server-mod/locales/en-US.json`。
+   - 本地化入口：`jbs-match-mod/src/BazaarPlusPlus.JBSMatch/JbsLocalization.cs`
+   - 文案文件：`jbs-match-mod/locales/zh-CN.json` 和 `jbs-match-mod/locales/en-US.json`。
 3. 对齐默认语言策略。
    - 代码未知语言默认英文，文档写默认简体中文。
    - 需要决定最终规则，并同步代码与文档。
@@ -64,7 +64,7 @@
 
 当前状态：
 
-1. `bazzarplusplus-jbs-server-mod/jbs-server/main.go` 的 `maxChatHistory` 已改为 `50`。
+1. `jbs-match-mod/jbs-server/main.go` 的 `maxChatHistory` 已改为 `50`。
 2. `/match/leave` 和 WebSocket 断开后会清理空房间：
    - `matchRooms[code]` 没有玩家时删除。
    - `chatRooms[code]` 没有 session 时删除，释放历史消息切片。
@@ -91,7 +91,7 @@
 ## 建议执行顺序
 
 1. 整理 `TournamentEnableToggleController` 和本地化硬编码。
-2. 用 `~/.dotnet/dotnet build bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/BazaarPlusPlus.JbsServer.csproj -c Release --no-restore` 回归 JBS 构建。
+2. 用 `~/.dotnet/dotnet build jbs-match-mod/src/BazaarPlusPlus.JBSMatch/BazaarPlusPlus.JBSMatch.csproj -c Release --no-restore` 回归 JBS 构建。
 3. 如修改预览脚本，用 Unity 生成的 Roslyn 响应文件回归预览程序集编译，或直接在 Unity Editor 中 Play 验证。
 
 ## 注意事项

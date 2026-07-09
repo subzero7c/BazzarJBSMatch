@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "BazaarPlusPlus JBSMatch",
+  "productName": "Bazaar JBSMatch",
   "version": "4.2.0",
   "identifier": "com.bazaarplusplus.jbsmatchinstaller",
   "build": {
@@ -13,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "BazaarPlusPlus JBSMatch",
+        "title": "Bazaar JBSMatch",
         "width": 1000,
         "height": 720,
         "minWidth": 900,

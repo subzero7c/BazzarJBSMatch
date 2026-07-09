@@ -1,7 +1,7 @@
 {
   "name": "jbsmatchinstaller",
   "version": "4.2.0",
-  "description": "BazaarPlusPlus JBSMatch Installer",
+  "description": "Bazaar JBSMatch Installer",
   "type": "module",
   "scripts": {
     "generate:bindings": "node scripts/generate-bindings.mjs",

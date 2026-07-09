@@ -3,12 +3,9 @@ pub use crate::services::install::*;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::services::{
-    install::{
-        build_install_state, launch_game_auto, run_install, run_reset_bpp_data, run_uninstall,
-    },
+    install::{build_install_state, launch_game_auto, run_install, run_uninstall},
     startup::InstallerContextState,
 };
-use crate::stream::state::StreamRuntimeState;
 
 #[tauri::command(async)]
 pub fn get_install_state(
@@ -42,16 +39,6 @@ pub async fn install_mod(
     compat_opt_in: bool,
 ) -> Result<InstallState, String> {
     run_install(app, state, game_path, compat_opt_in).await
-}
-
-#[tauri::command]
-pub async fn reset_bpp_data(
-    app: tauri::AppHandle,
-    install_state: tauri::State<'_, InstallerContextState>,
-    stream_state: tauri::State<'_, StreamRuntimeState>,
-    game_path: String,
-) -> Result<ResetBppDataResult, String> {
-    run_reset_bpp_data(app, install_state, stream_state, game_path).await
 }
 
 #[tauri::command]

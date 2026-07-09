@@ -16,10 +16,10 @@ Harness 的目的不是替代真实游戏集成测试，而是提供一个可控
 
 | 面 | 位置 | 职责 |
 |---|---|---|
-| 游戏内 UI | `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Game/TournamentRoom/TournamentRoomPanel.cs` | 房间列表、创建房间弹窗、加入房间、聊天室、玩家列表、离开/解散按钮 |
-| Mod 网络客户端 | `bazzarplusplus-jbs-server-mod/src/BazaarPlusPlus.JbsServer/Infrastructure/TournamentChatClient.cs` | `POST /match/join`、WebSocket 连接、聊天消息解析、解散房间 |
-| 调试 Web 客户端 | `bazzarplusplus-jbs-server-mod/web/chat.html` | 浏览器侧手动验证房间列表、手动加入和聊天室 |
-| Go 服务端 | `bazzarplusplus-jbs-server-mod/jbs-server/main.go` | 房间元数据、加入/离开/解散接口、WebSocket 广播、聊天历史 |
+| 游戏内 UI | `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Game/TournamentRoom/TournamentRoomPanel.cs` | 房间列表、创建房间弹窗、加入房间、聊天室、玩家列表、离开/解散按钮 |
+| Mod 网络客户端 | `jbs-match-mod/src/BazaarPlusPlus.JBSMatch/Infrastructure/TournamentChatClient.cs` | `POST /match/join`、WebSocket 连接、聊天消息解析、解散房间 |
+| 调试 Web 客户端 | `jbs-match-mod/web/chat.html` | 浏览器侧手动验证房间列表、手动加入和聊天室 |
+| Go 服务端 | `jbs-match-mod/jbs-server/main.go` | 房间元数据、加入/离开/解散接口、WebSocket 广播、聊天历史 |
 
 当前实现状态：
 
@@ -636,7 +636,7 @@ await h.WaitForMessageAsync("Alice: hello");
 协议单元测试（无 Unity 依赖）：
 
 ```bash
-# 在 bazzarplusplus-jbs-server-mod 目录下
+# 在 jbs-match-mod 目录下
 dotnet test --filter "Category=Protocol"
 ```
 

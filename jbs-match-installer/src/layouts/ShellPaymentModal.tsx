@@ -11,7 +11,7 @@ export function ShellPaymentModal({ onClose }: { onClose: () => void }) {
         <div className="flex justify-between items-center px-5 py-4 border-b border-[rgba(200,148,55,0.15)] bg-[rgba(200,148,55,0.02)]">
           <div>
             <p className="cinzel text-[10px] tracking-[0.2em] text-[rgba(200,148,55,0.5)] uppercase m-0 mb-1">
-              BazaarPlusPlus JBSMatch
+              Bazaar JBSMatch
             </p>
             <h2
               id="payment-modal-title"

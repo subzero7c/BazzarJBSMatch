@@ -16,7 +16,7 @@ export default function About() {
           <div className="flex items-center justify-between">
             <div className="flex flex-col gap-2">
               <h3 className="cinzel font-bold text-lg text-[#e8c87a] m-0">
-                BazaarPlusPlus JBSMatch
+                Bazaar JBSMatch
               </h3>
               <div className="flex items-center gap-3 selectable">
                 <span className="cinzel text-[10px] tracking-widest text-[rgba(200,170,120,0.8)] uppercase">

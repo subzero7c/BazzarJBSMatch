@@ -175,6 +175,14 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _instance.LeaveRoomAndReturnToList("Native lobby cancel clicked");
     }
 
+    internal static void LeaveForNativeTournamentEnded(string reason)
+    {
+        if (_instance == null || _instance._currentRoom == null)
+            return;
+
+        _instance.LeaveRoomAndReturnToList(reason);
+    }
+
     internal static void HideForGameStarted()
     {
         if (_instance?._panelObject == null || !_instance._panelObject.activeSelf)

@@ -26,7 +26,7 @@ export function InstallStatusPanel({ page }: { page: InstallPage }) {
               tone={page.status.gameTone}
             />
             <InstallStatusCard
-              title="BazaarPlusPlus JBSMatch"
+              title="Bazaar JBSMatch"
               detail={page.status.modVersion}
               label={page.status.modLabel}
               tone={page.status.modTone}

@@ -27,7 +27,7 @@ pub fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     let mut tray = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("BazaarPlusPlus JBSMatch")
+        .tooltip("Bazaar JBSMatch")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show_window" => show_main_window(app),

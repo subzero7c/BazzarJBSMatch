@@ -7,7 +7,7 @@ pub fn resolve_database_path(game_path: &Path) -> Result<PathBuf, String> {
     let data_dir = paths::bpp_data_dir(game_path);
     if !data_dir.exists() {
         return Err(format!(
-            "BazaarPlusPlus data directory not found: {}",
+            "Bazaar data directory not found: {}",
             data_dir.display()
         ));
     }
