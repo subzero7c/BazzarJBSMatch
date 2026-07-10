@@ -27,6 +27,7 @@ internal sealed class TournamentChatClient : IDisposable
     private const string LogCategory = "TournamentChatClient";
     private const int MaxPendingMessages = 256;
     private const int MaxIncomingMessageBytes = 64 * 1024;
+    private const int MaxPlayerNameLength = 10;
     private static readonly TimeSpan DefaultHttpTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
 
@@ -633,18 +634,66 @@ internal sealed class TournamentChatClient : IDisposable
 
     private static string ResolveDisplayName(string? userId, string? name)
     {
-        var trimmed = name?.Trim() ?? string.Empty;
+        var trimmed = StripHeroSuffix(name?.Trim() ?? string.Empty);
         var fallback = JbsLocalization.Get("player.fallback");
-        if (!string.IsNullOrWhiteSpace(trimmed)
-            && !string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase))
-            return trimmed;
+        if (string.IsNullOrWhiteSpace(trimmed)
+            || string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase)
+            || LooksLikeOpaqueAccountId(trimmed))
+            return JbsLocalization.Get("player.unknown");
 
-        var id = userId?.Trim();
-        return string.IsNullOrWhiteSpace(id)
-            ? JbsLocalization.Get("player.unknown")
-            : JbsLocalization.Get("player.unknown");
+        // A readable name that is merely too long should be shown truncated,
+        // never collapsed to "unknown".
+        return Truncate(trimmed, MaxPlayerNameLength);
+    }
+
+    private static string Truncate(string value, int maxLength)
+    {
+        if (value.Length <= maxLength)
+            return value;
+
+        var end = maxLength;
+        if (char.IsHighSurrogate(value[end - 1]))
+            end--;
+        return value.Substring(0, end);
+    }
+
+    private static string StripHeroSuffix(string value)
+    {
+        var open = value.IndexOf('(');
+        if (open <= 0 || !value.EndsWith(")", StringComparison.Ordinal))
+            return value.Trim();
+
+        return value.Substring(0, open).Trim();
+    }
+
+    private static bool LooksLikeOpaqueAccountId(string value)
+    {
+        var compactLength = 0;
+        var hexOrSeparatorCount = 0;
+        var alphaNumericCount = 0;
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c))
+                continue;
+
+            compactLength++;
+            if (char.IsLetterOrDigit(c))
+                alphaNumericCount++;
+            if ((c >= '0' && c <= '9')
+                || (c >= 'a' && c <= 'f')
+                || (c >= 'A' && c <= 'F')
+                || c == '-'
+                || c == '_'
+                || c == '|')
+                hexOrSeparatorCount++;
+        }
+
+        if (compactLength >= 28 && alphaNumericCount >= 24)
+            return true;
+
+        return compactLength >= 18 && hexOrSeparatorCount == compactLength;
     }
 
     internal async Task DisconnectAsync()

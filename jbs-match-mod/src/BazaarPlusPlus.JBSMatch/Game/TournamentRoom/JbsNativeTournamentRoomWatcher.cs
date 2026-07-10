@@ -123,8 +123,7 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
     {
         _pendingCreateUntil = 0f;
         _lastNotifiedRoomCode = string.Empty;
-        JbsLog.Info(LogCategory, "Native lobby cancel button clicked; leaving tournament chat room.");
-        TournamentRoomPanel.LeaveForNativeLobbyCancelled();
+        JbsLog.Info(LogCategory, "Native lobby cancel button clicked; keeping JBS chat room connected.");
     }
 
     private static bool IsNativeCreateConfirmButton(ButtonCustom button, string path)

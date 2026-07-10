@@ -11,7 +11,7 @@ using HarmonyLib;
 
 namespace BazaarPlusPlus.JBSMatch;
 
-[BepInPlugin("bazaarplusplus.jbsmatch", "BazaarPlusPlus.JBSMatch", "1.0.0")]
+[BepInPlugin("bazaarplusplus.jbsmatch", "BazaarPlusPlus.JBSMatch", "1.0.1")]
 public sealed class Plugin : BaseUnityPlugin
 {
     private readonly Harmony _harmony = new("bazaarplusplus.jbsmatch");

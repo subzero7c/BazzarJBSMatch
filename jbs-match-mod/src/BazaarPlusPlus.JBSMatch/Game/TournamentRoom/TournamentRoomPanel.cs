@@ -18,6 +18,8 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private const int MaxChatMessages = 20;
     private const int MaxChatMessageLength = 500;
     private const int MaxRoomNameLength = 20;
+    private const int MaxPlayerNameLength = 10;
+    private const int MaxProfileNameScanLength = 64;
     private const int MaxVoiceLinkLength = 500;
     private const string AllowedChatPunctuation = "，。！？、：；—,.!?:;_-\"";
     private const int PanelSortingOrder = 32760;
@@ -65,6 +67,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private static Texture2D? _diagonalResizeCursor;
 
     private static TournamentRoomPanel? _instance;
+    private static bool _shuttingDown;
 
     public static bool IsVisible =>
         _instance != null && _instance._visible && _instance._panelObject != null;
@@ -248,6 +251,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     {
         var instance = _instance;
         _instance = null;
+        _shuttingDown = true;
         _resolvedUiFont = null;
         DestroyResizeCursors();
         if (instance == null)
@@ -306,14 +310,14 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private static void CreateInstance(Canvas? preferredCanvas)
     {
         var canvas = preferredCanvas ?? FindBestCanvas();
-        if (canvas == null)
-        {
-            JbsLog.Warn(LogCategory, "No Canvas found in scene");
-            return;
-        }
+        var host = new GameObject(
+            "JBS_TournamentRoomPanelHost",
+            typeof(RectTransform),
+            typeof(Canvas),
+            typeof(UnityEngine.UI.CanvasScaler),
+            typeof(UnityEngine.UI.GraphicRaycaster));
+        DontDestroyOnLoad(host);
 
-        var host = new GameObject("JBS_TournamentRoomPanelHost", typeof(RectTransform), typeof(Canvas));
-        host.transform.SetParent(canvas.transform, worldPositionStays: false);
         var hostRect = host.GetComponent<RectTransform>();
         hostRect.anchorMin = Vector2.zero;
         hostRect.anchorMax = Vector2.one;
@@ -322,8 +326,14 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         hostRect.localScale = Vector3.one;
 
         var hostCanvas = host.GetComponent<Canvas>();
+        hostCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
         hostCanvas.overrideSorting = true;
-        hostCanvas.sortingOrder = Math.Max(canvas.sortingOrder + 5000, PanelSortingOrder);
+        hostCanvas.sortingOrder = Math.Max((canvas?.sortingOrder ?? 0) + 5000, PanelSortingOrder);
+
+        var scaler = host.GetComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 1f;
 
         _instance = host.AddComponent<TournamentRoomPanel>();
         _instance.Initialize(hostRect);
@@ -419,11 +429,26 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             _instance = null;
         if (_panelSettings != null)
             Destroy(_panelSettings);
-        BppTournamentRoomBridgeClient.LeaveRoom();
+
         var client = _chatClient;
         _chatClient = null;
-        if (client != null)
+        if (client == null)
+            return;
+
+        if (_shuttingDown)
+        {
+            // Explicit teardown (plugin unload / app quit): notify the server
+            // and release the connection.
+            BppTournamentRoomBridgeClient.LeaveRoom();
             _ = ShutdownChatClientAsync(client);
+        }
+        else
+        {
+            // Unexpected destroy (scene churn, host rebuild). Never tell the
+            // server we left — that would disband the room while we are in a
+            // match. Release the local client without leaving the room.
+            client.Dispose();
+        }
     }
 
     private static async System.Threading.Tasks.Task ShutdownChatClientAsync(
@@ -1504,6 +1529,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             _players.RemoveAll(p => p.UserId == null && p.Name == name);
 
         _players.Add(new PlayerEntry(key, userId, name));
+        _currentPlayerCount = _players.Count;
         RebuildPlayerList();
     }
 
@@ -1519,8 +1545,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                 continue;
 
             var key = PlayerEntry.MakeKey(player.UserId, player.Name);
+            if (_players.Exists(p => p.Key == key))
+                continue;
+
             _players.Add(new PlayerEntry(key, player.UserId, player.Name));
         }
+        _currentPlayerCount = _players.Count;
         RebuildPlayerList();
     }
 
@@ -1528,15 +1558,18 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     {
         var key = PlayerEntry.MakeKey(userId, name);
         var removed = _players.RemoveAll(p => p.Key == key) > 0;
-        if (!removed && string.IsNullOrEmpty(userId))
+        if (!removed)
             removed = _players.RemoveAll(p => p.Name == name) > 0;
 
         if (removed)
+        {
+            _currentPlayerCount = _players.Count;
             RebuildPlayerList();
+        }
     }
 
     private int GetDisplayedPlayerCount() =>
-        _currentPlayerCount > 0 ? _currentPlayerCount : _players.Count;
+        _players.Count > 0 ? _players.Count : Math.Max(_currentPlayerCount, 0);
 
     private void UpdatePlayerCountFromMessage(ChatMessage msg)
     {
@@ -2889,71 +2922,128 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private static string GetPlayerName()
     {
-        var accountId = TryGetPlayerAccountId();
-        if (!string.IsNullOrWhiteSpace(accountId))
-            return ClampPlayerName(accountId, MaxRoomNameLength);
+        var playerName = TryGetReadableProfileName();
+        playerName = NormalizePlayerName(playerName);
+        return ClampPlayerName(playerName, MaxPlayerNameLength);
+    }
 
-        string? playerName = null;
+    private static string? TryGetReadableProfileName()
+    {
+        // The Bazaar's real account username (e.g. "subzero7c") is exposed by
+        // BazaarPlusPlus as Profile.Value.Username. Prefer it: the *display*
+        // username is a masked/decorated form (and is further rewritten by
+        // BazaarPlusPlus' NameOverride patch), which is why it came through as
+        // an opaque "7e…" string instead of the real name.
         try
         {
             var bridge = Type.GetType("BazaarPlusPlus.GameInterop.BppClientCacheBridge, BazaarPlusPlus");
             if (bridge != null)
             {
                 var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
-                var display = bridge.GetMethod("TryGetProfileDisplayUsername", flags)?.Invoke(null, null) as string;
-                if (!string.IsNullOrWhiteSpace(display))
-                    playerName = display.Trim();
                 var username = bridge.GetMethod("TryGetProfileUsername", flags)?.Invoke(null, null) as string;
-                if (string.IsNullOrWhiteSpace(display) && !string.IsNullOrWhiteSpace(username))
-                    playerName = username.Trim();
+                if (IsUsablePlayerName(username))
+                    return username!.Trim();
+
+                var display = bridge.GetMethod("TryGetProfileDisplayUsername", flags)?.Invoke(null, null) as string;
+                if (IsUsablePlayerName(display))
+                    return display!.Trim();
             }
         }
         catch (Exception ex)
         {
-            JbsLog.Debug(LogCategory, $"Failed to resolve player name: {ex.Message}");
+            JbsLog.Debug(LogCategory, $"Failed to resolve player name from BPP bridge: {ex.Message}");
         }
 
-        playerName = NormalizePlayerName(playerName);
-        return ClampPlayerName(AppendSelectedHero(playerName), MaxRoomNameLength);
+        var direct = TryGetProfileNameFromClientCache();
+        if (IsUsablePlayerName(direct))
+            return direct!.Trim();
+
+        return null;
     }
 
-    private static string? TryGetPlayerAccountId()
+    private static string? TryGetProfileNameFromClientCache()
     {
         try
         {
-            var bridge = Type.GetType("BazaarPlusPlus.GameInterop.BppClientCacheBridge, BazaarPlusPlus");
-            var flags = BindingFlags.Public | BindingFlags.Static;
-            var accountId = bridge?.GetMethod("TryGetProfileAccountId", flags)?.Invoke(null, null)?.ToString();
-            if (!string.IsNullOrWhiteSpace(accountId))
-                return accountId.Trim();
-        }
-        catch (Exception ex)
-        {
-            JbsLog.Debug(LogCategory, $"Failed to resolve player account id from BPP bridge: {ex.Message}");
-        }
-
-        try
-        {
-            var clientCacheType = Type.GetType("TheBazaar.ClientCache, Assembly-CSharp")
+            var clientCacheType = Type.GetType("TheBazaar.ClientCache, TheBazaarRuntime")
+                ?? Type.GetType("TheBazaar.ClientCache, Assembly-CSharp")
                 ?? Type.GetType("TheBazaar.ClientCache")
                 ?? FindTypeByName("TheBazaar.ClientCache");
-            var profileObservable = ReadMember(clientCacheType, null, "Profile", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            if (profileObservable == null)
-                return null;
 
-            var hasData = ReadMember(profileObservable.GetType(), profileObservable, "HasData", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (hasData is bool hasProfile && !hasProfile)
-                return null;
+            // ClientCache exposes the profile as the observable "Profile"
+            // (same member BazaarPlusPlus reads); its .Value carries Username.
+            var profileName = TryReadObservableProfileName(clientCacheType, "Profile");
+            if (IsUsablePlayerName(profileName))
+                return profileName;
 
-            var profile = ReadMember(profileObservable.GetType(), profileObservable, "Value", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            var accountId = ReadMember(profile?.GetType(), profile, "AccountId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)?.ToString();
-            return string.IsNullOrWhiteSpace(accountId) ? null : accountId.Trim();
+            foreach (var candidateTypeName in new[]
+            {
+                "TheBazaar.PlayerProfile, TheBazaarRuntime",
+                "TheBazaar.PlayerProfile, Assembly-CSharp",
+                "TheBazaar.PlayerProfile"
+            })
+            {
+                var candidateType = Type.GetType(candidateTypeName);
+                var candidate = TryReadProfileObjectName(ReadMember(candidateType, null, "Current", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static));
+                if (IsUsablePlayerName(candidate))
+                    return candidate;
+            }
+
+            return null;
         }
         catch (Exception ex)
         {
-            JbsLog.Debug(LogCategory, $"Failed to resolve player account id from ClientCache: {ex.Message}");
+            JbsLog.Debug(LogCategory, $"Failed to resolve player name from ClientCache: {ex.Message}");
             return null;
         }
+    }
+
+    private static string? TryReadObservableProfileName(Type? clientCacheType, string memberName)
+    {
+        var observable = ReadMember(clientCacheType, null, memberName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (observable == null)
+            return null;
+
+        var hasData = ReadMember(observable.GetType(), observable, "HasData", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        if (hasData is bool ready && !ready)
+            JbsLog.Debug(LogCategory, $"ClientCache.{memberName} is not marked ready; trying Value anyway.");
+
+        var value = ReadMember(observable.GetType(), observable, "Value", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        return TryReadProfileObjectName(value);
+    }
+
+    private static string? TryReadProfileObjectName(object? profile)
+    {
+        if (profile == null)
+            return null;
+
+        var type = profile.GetType();
+
+        // Prefer the raw account username (e.g. "subzero7c"). Avoid
+        // MaskedUsername / GetDisplayUsername, which yield the opaque "7e…"
+        // display form.
+        foreach (var memberName in new[] { "Username", "DisplayName", "PlayerName", "Name", "GamerTag" })
+        {
+            var value = ReadMember(type, profile, memberName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)?.ToString();
+            if (IsUsablePlayerName(value))
+                return value!.Trim();
+        }
+
+        foreach (var methodName in new[] { "GetUsername", "GetDisplayUsername" })
+        {
+            try
+            {
+                var value = type.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)?.Invoke(profile, null)?.ToString();
+                if (IsUsablePlayerName(value))
+                    return value!.Trim();
+            }
+            catch (Exception ex)
+            {
+                JbsLog.Debug(LogCategory, $"Profile name method {type.FullName}.{methodName} failed: {ex.Message}");
+            }
+        }
+
+        return null;
     }
 
     private static Type? FindTypeByName(string fullName)
@@ -3002,15 +3092,65 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private static string NormalizePlayerName(string? playerName)
     {
-        var trimmed = playerName?.Trim() ?? string.Empty;
-        var fallback = JbsLocalization.Get("player.fallback");
-        if (!string.IsNullOrWhiteSpace(trimmed)
-            && !string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase))
-            return ClampPlayerName(trimmed, MaxRoomNameLength);
+        var trimmed = StripHeroSuffix(playerName?.Trim() ?? string.Empty);
+        if (IsUsablePlayerName(trimmed))
+            return ClampPlayerName(trimmed, MaxPlayerNameLength);
 
         return $"JBS-{StableLocalPlayerId()}";
+    }
+
+    private static bool IsUsablePlayerName(string? value)
+    {
+        var trimmed = StripHeroSuffix(value?.Trim() ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return false;
+        // A readable name that is merely long stays usable — it is truncated
+        // later by ClampPlayerName. Only reject values long enough to clearly
+        // be stray data rather than a display name.
+        if (trimmed.Length > MaxProfileNameScanLength)
+            return false;
+
+        var fallback = JbsLocalization.Get("player.fallback");
+        if (string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return !LooksLikeOpaqueAccountId(trimmed);
+    }
+
+    private static string StripHeroSuffix(string value)
+    {
+        var open = value.IndexOf('(');
+        if (open <= 0 || !value.EndsWith(")", StringComparison.Ordinal))
+            return value.Trim();
+
+        return value.Substring(0, open).Trim();
+    }
+
+    private static bool LooksLikeOpaqueAccountId(string value)
+    {
+        var compactLength = 0;
+        var hexOrSeparatorCount = 0;
+        var alphaNumericCount = 0;
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c))
+                continue;
+
+            compactLength++;
+            if (char.IsLetterOrDigit(c))
+                alphaNumericCount++;
+            if ((c >= '0' && c <= '9')
+                || (c >= 'a' && c <= 'f')
+                || (c >= 'A' && c <= 'F')
+                || c == '-'
+                || c == '_'
+                || c == '|')
+                hexOrSeparatorCount++;
+        }
+
+        return compactLength >= 28 && alphaNumericCount >= 24 && hexOrSeparatorCount == compactLength;
     }
 
     private static string StableLocalPlayerId()

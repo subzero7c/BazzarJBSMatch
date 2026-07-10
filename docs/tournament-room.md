@@ -191,6 +191,35 @@ curl http://localhost:8787/rooms
 
 ## Mod 构建与部署
 
+### 当前 Windows 本机构建参数
+
+以下路径是本机已验证可用的 JBSMatch Mod 构建参数：
+
+```text
+仓库目录:    F:\WorkSpace\BazzarJBSMatch
+游戏目录:    E:\Steam\steamapps\common\The Bazaar
+程序集目录:  E:\Steam\steamapps\common\The Bazaar\TheBazaar_Data\Managed
+项目文件:    F:\WorkSpace\BazzarJBSMatch\jbs-match-mod\src\BazaarPlusPlus.JBSMatch\BazaarPlusPlus.JBSMatch.csproj
+Release DLL: F:\WorkSpace\BazzarJBSMatch\jbs-match-mod\src\BazaarPlusPlus.JBSMatch\bin\Release\netstandard2.1\BazaarPlusPlus.JBSMatch.dll
+游戏 DLL:    E:\Steam\steamapps\common\The Bazaar\BepInEx\plugins\BazzarJBSMatch\BazaarPlusPlus.JBSMatch.dll
+安装器载荷:  F:\WorkSpace\BazzarJBSMatch\jbs-match-installer\src-tauri\resources\SourceForBuild\windows\BepInEx\plugins\BazzarJBSMatch\BazaarPlusPlus.JBSMatch.dll
+```
+
+在仓库根目录使用 PowerShell 构建 Windows Release：
+
+```powershell
+dotnet build .\jbs-match-mod\src\BazaarPlusPlus.JBSMatch\BazaarPlusPlus.JBSMatch.csproj `
+  -c Release `
+  -p:ManagedPath="E:\Steam\steamapps\common\The Bazaar\TheBazaar_Data\Managed" `
+  -p:GamePath="E:\Steam\steamapps\common\The Bazaar"
+```
+
+`ManagedPath` 用于解析游戏程序集引用，`GamePath` 用于定位游戏和 BepInEx 目录。Release 构建不会自动部署 DLL；打包安装器前，需要确认 Release 输出已更新到上面的“安装器载荷”路径，并核对两者文件哈希一致。构建 Windows 客户端 Mod 和安装器不需要编译 `jbs-server`，也不需要 Go 工具链。
+
+修改或重新安装 DLL 后必须完全退出并重新启动游戏；BepInEx 不会在游戏运行中重新加载插件程序集。
+
+### macOS 开发构建
+
 ```bash
 # 构建（Debug 模式自动复制真实 DLL 到 BepInEx/plugins/BazzarJBSMatch/，
 # 并复制 BepInEx 可发现的根目录 loader）
