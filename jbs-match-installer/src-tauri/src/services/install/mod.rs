@@ -146,7 +146,11 @@ pub async fn run_uninstall(
 
     let app_for_state = app.clone();
     let state = app_for_state.state::<InstallerContextState>();
-    build_install_state(app, state, Some(game_path))
+    let next = build_install_state(app, state, Some(game_path))?;
+    if next.mod_state.installed {
+        return Err("uninstall_incomplete: plugin files are still installed".to_string());
+    }
+    Ok(next)
 }
 
 pub fn launch_game_via_steam() -> Result<(), String> {
@@ -200,7 +204,7 @@ fn install_state_from_snapshot(
 ) -> InstallState {
     let selected_game_path = env.game_path.clone();
     let game_found = selected_game_path.is_some();
-    let installed = env.bepinex_installed;
+    let installed = env.bpp_installed;
     let plugin_version_matches = match (&env.bpp_version, &env.bundled_bpp_version) {
         (Some(installed_version), Some(bundled)) => installed_version == bundled,
         (None, _) => false,

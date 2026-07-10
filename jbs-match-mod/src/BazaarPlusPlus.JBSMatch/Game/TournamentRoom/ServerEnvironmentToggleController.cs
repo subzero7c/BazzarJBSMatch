@@ -1,3 +1,4 @@
+#if JBS_SERVER_ENVIRONMENT_SWITCH
 #pragma warning disable CS0436
 #nullable enable
 using System;
@@ -29,15 +30,9 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
             host.AddComponent<ServerEnvironmentToggleController>();
     }
 
-    private void OnEnable()
-    {
-        JbsConfig.ServerEnvironmentChanged += OnServerEnvironmentChanged;
-    }
+    private void OnEnable() => JbsConfig.ServerEnvironmentChanged += OnServerEnvironmentChanged;
 
-    private void OnDisable()
-    {
-        JbsConfig.ServerEnvironmentChanged -= OnServerEnvironmentChanged;
-    }
+    private void OnDisable() => JbsConfig.ServerEnvironmentChanged -= OnServerEnvironmentChanged;
 
     private void Update()
     {
@@ -49,10 +44,7 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
         RefreshVisual();
     }
 
-    private void OnServerEnvironmentChanged(bool _)
-    {
-        RefreshVisual();
-    }
+    private void OnServerEnvironmentChanged(bool _) => RefreshVisual();
 
     private void EnsureToggle()
     {
@@ -76,17 +68,19 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
         _buttonRect.gameObject.SetActive(parent.gameObject.activeInHierarchy);
         _buttonRect.SetAsLastSibling();
 
-        var anchor = placement.Title.rectTransform;
         var anchorCorners = new Vector3[4];
-        anchor.GetWorldCorners(anchorCorners);
+        placement.Title.rectTransform.GetWorldCorners(anchorCorners);
         var titleTopRight = parent.InverseTransformPoint(anchorCorners[2]);
         var titleBottomRight = parent.InverseTransformPoint(anchorCorners[3]);
         var anchorCenterY = (titleTopRight.y + titleBottomRight.y) * 0.5f;
         var desiredCenterX = titleTopRight.x + ButtonGap + ButtonWidth * 0.5f;
         var maxCenterX = parent.rect.xMax - ButtonWidth * 0.5f - 8f;
-        var centerX = Mathf.Min(desiredCenterX, maxCenterX);
 
-        _buttonRect.localPosition = new Vector3(centerX, anchorCenterY - VerticalOffset, 0f);
+        _buttonRect.localPosition = new Vector3(
+            Mathf.Min(desiredCenterX, maxCenterX),
+            anchorCenterY - VerticalOffset,
+            0f
+        );
         _buttonRect.localRotation = Quaternion.identity;
         _buttonRect.sizeDelta = new Vector2(ButtonWidth, ButtonHeight);
     }
@@ -96,7 +90,13 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
         if (_buttonRect != null)
             Destroy(_buttonRect.gameObject);
 
-        var go = new GameObject(ObjectName, typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+        var go = new GameObject(
+            ObjectName,
+            typeof(RectTransform),
+            typeof(Image),
+            typeof(Button),
+            typeof(Outline)
+        );
         _buttonRect = go.GetComponent<RectTransform>();
         _buttonRect.SetParent(parent, worldPositionStays: false);
         _buttonRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -143,7 +143,7 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
         _label.fontStyle = FontStyles.Bold;
         _label.raycastTarget = false;
         _label.textWrappingMode = TextWrappingModes.NoWrap;
-        JbsTmpFont.TryApply(_label, "连接正式服本地服");
+        JbsTmpFont.TryApply(_label, "连接正式服测试服");
 
         JbsLog.Info(LogCategory, $"Attached server environment toggle inside '{parent.name}'");
         RefreshVisual();
@@ -163,26 +163,22 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
             return;
 
         var production = JbsConfig.IsProductionServer;
-        _label.text = production ? "连接：正式服" : "连接：本地服";
+        _label.text = production ? "连接：正式服" : "连接：测试服";
         _label.color = production
             ? new Color(1f, 0.92f, 0.70f, 1f)
             : new Color(0.78f, 0.92f, 1f, 1f);
 
         var image = _buttonRect.GetComponent<Image>();
         if (image != null)
-        {
             image.color = production
                 ? new Color(0.42f, 0.25f, 0.13f, 0.96f)
                 : new Color(0.15f, 0.28f, 0.38f, 0.96f);
-        }
 
         var outline = _buttonRect.GetComponent<Outline>();
         if (outline != null)
-        {
             outline.effectColor = production
                 ? new Color(1f, 0.68f, 0.34f, 0.9f)
                 : new Color(0.36f, 0.74f, 1f, 0.85f);
-        }
     }
 
     private static TournamentHostOrJoinPlacement? FindTournamentHostOrJoinPlacement()
@@ -206,11 +202,11 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
             if (GetHierarchyPath(rect).Contains("Tournament_Module_P", StringComparison.Ordinal))
                 score += 500f;
 
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestRoot = rect;
-            }
+            if (score <= bestScore)
+                continue;
+
+            bestScore = score;
+            bestRoot = rect;
         }
 
         if (bestRoot == null)
@@ -265,3 +261,4 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
         internal TextMeshProUGUI Title { get; }
     }
 }
+#endif

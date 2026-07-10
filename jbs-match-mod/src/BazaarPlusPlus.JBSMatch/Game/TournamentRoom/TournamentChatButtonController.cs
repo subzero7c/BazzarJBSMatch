@@ -66,6 +66,7 @@ internal sealed class TournamentChatButtonController : MonoBehaviour
             return;
 
         _canvasObject = new GameObject(CanvasObjectName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        _canvasObject.SetActive(false);
         DontDestroyOnLoad(_canvasObject);
 
         var canvas = _canvasObject.GetComponent<Canvas>();
@@ -148,7 +149,6 @@ internal sealed class TournamentChatButtonController : MonoBehaviour
         _canvasObject.SetActive(
             JbsConfig.Enabled
             && ShopClickBlockerRuntime.IsTournamentMode()
-            && ShopClickBlockerRuntime.IsInGameRun()
         );
     }
 

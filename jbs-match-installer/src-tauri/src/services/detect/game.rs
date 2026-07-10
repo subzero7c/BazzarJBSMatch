@@ -20,6 +20,20 @@ pub(crate) fn is_bepinex_installed(game_path: &Path) -> bool {
     return true;
 }
 
+pub(crate) fn is_bpp_installed(game_path: &Path) -> bool {
+    [
+        "BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll",
+        "BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version",
+        "BepInEx/plugins/BazaarPlusPlus.JBSMatch.dll",
+        "BepInEx/plugins/BazaarPlusPlus.JBSMatch.version",
+        "BepInEx/plugins/BazzarJBSMatch.Loader.dll",
+        "BepInEx/plugins/JBSMatch",
+        "BepInEx/plugins/JbsServer",
+    ]
+    .iter()
+    .any(|relative| game_path.join(relative).exists())
+}
+
 pub(super) fn read_installed_bpp_version(game_path: &Path) -> Option<String> {
     let version_path = game_path.join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.version");
     let version = std::fs::read_to_string(version_path).ok()?;
@@ -90,6 +104,23 @@ mod tests {
         }
 
         assert!(is_bepinex_installed(tmp.path()));
+    }
+
+    #[test]
+    fn test_is_bpp_installed_is_independent_from_shared_bepinex() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("BepInEx/core")).unwrap();
+        std::fs::write(
+            tmp.path().join("BepInEx/core/BepInEx.Preloader.dll"),
+            b"shared",
+        )
+        .unwrap();
+        assert!(!is_bpp_installed(tmp.path()));
+
+        let mod_dir = tmp.path().join("BepInEx/plugins/BazzarJBSMatch");
+        std::fs::create_dir_all(&mod_dir).unwrap();
+        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.dll"), b"mod").unwrap();
+        assert!(is_bpp_installed(tmp.path()));
     }
 
     #[test]

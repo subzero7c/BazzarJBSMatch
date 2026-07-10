@@ -4,15 +4,15 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore
-} from 'react';
-import { listen } from '@tauri-apps/api/event';
-import { hasTauriRuntime } from '../../api/runtime';
-import type { InstallState } from '../../types/backend';
-import type { MessageKey } from '../../i18n/messages';
-import { useI18n, type Translate } from '../../i18n/LocaleProvider';
-import { toErrorMessage } from '../shared/errors';
-import { useAsyncAction } from '../shared/useAsyncAction';
+  useSyncExternalStore,
+} from "react";
+import { listen } from "@tauri-apps/api/event";
+import { hasTauriRuntime } from "../../api/runtime";
+import type { InstallState } from "../../types/backend";
+import type { MessageKey } from "../../i18n/messages";
+import { useI18n, type Translate } from "../../i18n/LocaleProvider";
+import { toErrorMessage } from "../shared/errors";
+import { useAsyncAction } from "../shared/useAsyncAction";
 import {
   cancelTempoLaunch,
   chooseGameDirectory,
@@ -20,25 +20,20 @@ import {
   installMod,
   launchGame,
   loadInstallState,
-  uninstallMod
-} from './installApi';
+  uninstallMod,
+} from "./installApi";
 
-type InstallAction =
-  | 'load'
-  | 'choose'
-  | 'install'
-  | 'uninstall'
-  | 'launch';
+type InstallAction = "load" | "choose" | "install" | "uninstall" | "launch";
 
 const tempoLaunchActivePhases = new Set([
-  'prepare',
-  'backup',
-  'launcher',
-  'capture',
-  'restore',
-  'launch'
+  "prepare",
+  "backup",
+  "launcher",
+  "capture",
+  "restore",
+  "launch",
 ]);
-const tempoLaunchTerminalPhases = new Set(['done', 'error']);
+const tempoLaunchTerminalPhases = new Set(["done", "error"]);
 const tempoLaunchListeners = new Set<() => void>();
 let tempoLaunchInFlight = false;
 
@@ -63,7 +58,7 @@ export function useInstallPage() {
   const { t } = useI18n();
   const [state, setState] = useState<InstallState>(emptyInstallState);
   const [selectedPath, setSelectedPath] = useState<string | undefined>(
-    undefined
+    undefined,
   );
   const [message, setMessage] = useState<string | null>(null);
   const flashTimer = useRef<number | null>(null);
@@ -89,52 +84,52 @@ export function useInstallPage() {
         window.clearTimeout(flashTimer.current);
       }
     },
-    []
+    [],
   );
   const tempoLaunchBusy = useSyncExternalStore(
     subscribeTempoLaunch,
     getTempoLaunchSnapshot,
-    getTempoLaunchSnapshot
+    getTempoLaunchSnapshot,
   );
 
   const tempoPhaseMessages: Partial<Record<string, MessageKey>> = useMemo(
     () => ({
-      prepare: 'tempoLaunchPrepare',
-      backup: 'tempoLaunchBackup',
-      launcher: 'tempoLaunchLauncher',
-      capture: 'tempoLaunchCapture',
-      restore: 'tempoLaunchRestore',
-      launch: 'tempoLaunchLaunching',
-      done: 'tempoLaunchDone',
-      error: 'tempoLaunchFailed'
+      prepare: "tempoLaunchPrepare",
+      backup: "tempoLaunchBackup",
+      launcher: "tempoLaunchLauncher",
+      capture: "tempoLaunchCapture",
+      restore: "tempoLaunchRestore",
+      launch: "tempoLaunchLaunching",
+      done: "tempoLaunchDone",
+      error: "tempoLaunchFailed",
     }),
-    []
+    [],
   );
 
   const refresh = useCallback(
     async (gamePath = selectedPath) => {
       await run(
-        'load',
+        "load",
         async () => {
           const nextState = await loadInstallState(gamePath);
           setState(nextState);
           setSelectedPath(nextState.selected_game_path ?? gamePath);
         },
-        { onStart: () => setMessage(null) }
+        { onStart: () => setMessage(null) },
       );
     },
-    [run, selectedPath]
+    [run, selectedPath],
   );
 
   useEffect(() => {
     void run(
-      'load',
+      "load",
       async () => {
         const nextState = await loadInstallState(undefined);
         setState(nextState);
         setSelectedPath(nextState.selected_game_path ?? undefined);
       },
-      { onStart: () => setMessage(null) }
+      { onStart: () => setMessage(null) },
     );
   }, [run]);
 
@@ -144,7 +139,7 @@ export function useInstallPage() {
   // the first screen converges to fully-detected state without user action.
   useEffect(() => {
     if (!hasTauriRuntime()) return;
-    const unlisten = listen('startup-ready', () => {
+    const unlisten = listen("startup-ready", () => {
       void refresh();
     });
     return () => {
@@ -155,7 +150,7 @@ export function useInstallPage() {
   useEffect(() => {
     if (!hasTauriRuntime()) return;
     const unlisten = listen<{ phase: string; message: string }>(
-      'tempo-launch-status',
+      "tempo-launch-status",
       (event) => {
         if (tempoLaunchActivePhases.has(event.payload.phase)) {
           setTempoLaunchInFlight(true);
@@ -164,7 +159,7 @@ export function useInstallPage() {
         }
         const key = tempoPhaseMessages[event.payload.phase];
         if (key) setMessage(t(key));
-      }
+      },
     );
     return () => {
       void unlisten.then((stop) => stop());
@@ -173,47 +168,50 @@ export function useInstallPage() {
 
   const chooseDirectory = useCallback(
     () =>
-      run('choose', async () => {
+      run("choose", async () => {
         const selection = await chooseGameDirectory();
         if (!selection.game_path) return;
         setSelectedPath(selection.game_path);
         setState(await loadInstallState(selection.game_path));
       }),
-    [run]
+    [run],
   );
 
   const install = useCallback(
     (compatOptIn: boolean) =>
       run(
-        'install',
+        "install",
         async () => {
           const path = requireGamePath(state, t);
           setState(await installMod(path, compatOptIn));
-          flashMessage(t('installDone'));
+          flashMessage(t("installDone"));
         },
-        { onStart: () => setMessage(null) }
+        { onStart: () => setMessage(null) },
       ),
-    [flashMessage, run, state, t]
+    [flashMessage, run, state, t],
   );
 
   const uninstall = useCallback(
     () =>
       run(
-        'uninstall',
+        "uninstall",
         async () => {
           const path = requireGamePath(state, t);
           setState(await uninstallMod(path));
-          flashMessage(t('uninstallDone'));
+          flashMessage(t("uninstallDone"));
         },
-        { onStart: () => setMessage(null) }
+        {
+          onStart: () => setMessage(null),
+          errorMessage: (caught) => formatUninstallError(caught, t),
+        },
       ),
-    [flashMessage, run, state, t]
+    [flashMessage, run, state, t],
   );
 
   const launch = useCallback(
     () =>
       run(
-        'launch',
+        "launch",
         async () => {
           setTempoLaunchInFlight(true);
           try {
@@ -224,10 +222,10 @@ export function useInstallPage() {
         },
         {
           onStart: () => setMessage(null),
-          errorMessage: (caught) => formatTempoLaunchError(caught, t)
-        }
+          errorMessage: (caught) => formatTempoLaunchError(caught, t),
+        },
       ),
-    [run, state.selected_game_path, t]
+    [run, state.selected_game_path, t],
   );
 
   const cancelLaunch = useCallback(() => {
@@ -237,7 +235,7 @@ export function useInstallPage() {
   const status = useMemo(() => createInstallStatus(state, t), [state, t]);
 
   const effectiveAction: InstallAction | null = tempoLaunchBusy
-    ? 'launch'
+    ? "launch"
     : action;
   const effectiveBusy = busy || tempoLaunchBusy;
 
@@ -253,62 +251,72 @@ export function useInstallPage() {
     install,
     uninstall,
     launch,
-    cancelLaunch
+    cancelLaunch,
   };
 }
 
 function requireGamePath(state: InstallState, t: Translate) {
   if (!state.selected_game_path) {
-    throw new Error(t('selectGameDirFirst'));
+    throw new Error(t("selectGameDirFirst"));
   }
   return state.selected_game_path;
 }
 
 function formatTempoLaunchError(error: unknown, t: Translate) {
   const message = toErrorMessage(error);
-  if (message.includes('tempo_launch_already_in_progress')) {
-    return t('tempoLaunchInProgress');
+  if (message.includes("tempo_launch_already_in_progress")) {
+    return t("tempoLaunchInProgress");
   }
-  if (message.includes('tempo_game_already_running')) {
-    return t('tempoGameAlreadyRunning');
+  if (message.includes("tempo_game_already_running")) {
+    return t("tempoGameAlreadyRunning");
   }
-  if (message.includes('tempo_launcher_not_found')) {
-    return t('tempoLauncherNotFound');
+  if (message.includes("tempo_launcher_not_found")) {
+    return t("tempoLauncherNotFound");
   }
-  if (message.includes('tempo_restore_failed')) {
-    return t('tempoRestoreFailed');
+  if (message.includes("tempo_restore_failed")) {
+    return t("tempoRestoreFailed");
   }
-  if (message.includes('tempo_capture_timeout')) {
-    return t('tempoCaptureTimeout');
+  if (message.includes("tempo_capture_timeout")) {
+    return t("tempoCaptureTimeout");
   }
-  if (message.includes('tempo_install_needs_repair')) {
-    return t('tempoInstallNeedsRepair');
+  if (message.includes("tempo_install_needs_repair")) {
+    return t("tempoInstallNeedsRepair");
   }
-  if (message.includes('tempo_launch_cancelled')) {
-    return t('tempoLaunchCancelled');
+  if (message.includes("tempo_launch_cancelled")) {
+    return t("tempoLaunchCancelled");
+  }
+  return message;
+}
+
+function formatUninstallError(error: unknown, t: Translate) {
+  const message = toErrorMessage(error);
+  if (message.includes("uninstall_game_running")) {
+    return t("uninstallGameRunning");
+  }
+  if (message.includes("uninstall_incomplete")) {
+    return t("uninstallIncomplete");
   }
   return message;
 }
 
 function createInstallStatus(state: InstallState, t: Translate) {
   const installed = state.mod_state.installed;
+  const rawModVersion =
+    state.mod_state.installed_version ?? state.mod_state.bundled_version;
   return {
-    gameLabel: state.game.path_valid ? t('gameFilesOk') : t('gameNotFound'),
-    gameTone: state.game.path_valid ? ('ok' as const) : ('warn' as const),
+    gameLabel: state.game.path_valid ? t("gameFilesOk") : t("gameNotFound"),
+    gameTone: state.game.path_valid ? ("ok" as const) : ("warn" as const),
     modLabel: installed
       ? state.mod_state.version_matches
-        ? t('modReady')
-        : t('modNeedsReinstall')
-      : t('modNotInstalled'),
+        ? t("modReady")
+        : t("modNeedsReinstall")
+      : t("modNotInstalled"),
     modTone:
       installed && state.mod_state.version_matches
-        ? ('ok' as const)
-        : ('warn' as const),
-    primaryAction: installed ? t('actionReinstall') : t('actionInstall'),
-    modVersion:
-      state.mod_state.installed_version ??
-      state.mod_state.bundled_version ??
-      '-',
-    steam: state.steam_path ? 'Steam' : '-'
+        ? ("ok" as const)
+        : ("warn" as const),
+    primaryAction: installed ? t("actionReinstall") : t("actionInstall"),
+    modVersion: rawModVersion ? `v${rawModVersion.replace(/^v/i, "")}` : "-",
+    steam: state.steam_path ? "Steam" : "-",
   };
 }

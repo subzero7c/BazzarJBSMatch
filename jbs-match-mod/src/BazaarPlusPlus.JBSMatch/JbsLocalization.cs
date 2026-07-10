@@ -11,6 +11,7 @@ internal static class JbsLocalization
     private static string _localeDir = "";
     private static string _loadedLang = "\x00"; // force first load
     private static Dictionary<string, string> _strings = new(StringComparer.Ordinal);
+    private static bool _languageReadFailureLogged;
 
     internal static void Initialize(string modRoot)
     {
@@ -22,18 +23,51 @@ internal static class JbsLocalization
     {
         var lang = GetCurrentLanguage();
         if (lang != _loadedLang)
-            Reload(lang);
+        {
+            try
+            {
+                Reload(lang);
+            }
+            catch (Exception ex)
+            {
+                _loadedLang = lang;
+                JbsLog.Error("Localization", $"Failed to reload locale for '{lang}'", ex);
+            }
+        }
 
         if (_strings.TryGetValue(key, out var template))
-            return args.Length > 0 ? string.Format(template, args) : template;
+        {
+            if (args.Length == 0)
+                return template;
+            try
+            {
+                return string.Format(template, args);
+            }
+            catch (FormatException ex)
+            {
+                JbsLog.Error("Localization", $"Invalid format string for key '{key}'", ex);
+                return template;
+            }
+        }
 
         return key;
     }
 
     private static string GetCurrentLanguage()
     {
-        try { return PlayerPreferences.Data.LanguageCode ?? ""; }
-        catch { return ""; }
+        try
+        {
+            return PlayerPreferences.Data.LanguageCode ?? "";
+        }
+        catch (Exception ex)
+        {
+            if (!_languageReadFailureLogged)
+            {
+                _languageReadFailureLogged = true;
+                JbsLog.Warn("Localization", $"Failed to read game language: {ex.Message}");
+            }
+            return "";
+        }
     }
 
     private static void Reload(string lang)

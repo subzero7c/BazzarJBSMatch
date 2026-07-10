@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bazaar 服务器看板</title>
+<title>BazaarPlusPlus 服务器看板</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   body {
@@ -172,10 +172,14 @@
     cursor: default;
     background: #22242b;
   }
+  .room-row { cursor: pointer; }
+  .room-row:hover td { background: #20232c; }
+  .room-row:focus-within td { background: #20232c; }
+  .room-action { text-align: right; }
   .table-wrap { overflow-x: auto; }
   table {
     width: 100%;
-    min-width: 760px;
+    min-width: 900px;
     border-collapse: collapse;
   }
   th, td {
@@ -239,16 +243,94 @@
     justify-content: center;
     text-align: center;
   }
+  .room-dialog {
+    width: min(920px, calc(100vw - 32px));
+    max-height: min(760px, calc(100dvh - 32px));
+    padding: 0;
+    border: 1px solid #3a3d49;
+    border-radius: 8px;
+    background: #181920;
+    color: #e8e8ec;
+    overflow: hidden;
+  }
+  .room-dialog::backdrop { background: #08090db8; }
+  .room-dialog[open] { display: flex; flex-direction: column; }
+  .dialog-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    border-bottom: 1px solid #2c2e38;
+    background: #1d1f27;
+  }
+  .dialog-head h2 { margin: 0; color: #f1d287; font-size: 18px; }
+  .dialog-subtitle { margin-top: 5px; color: #8190a7; font-size: 12px; }
+  .icon-close {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    border: 1px solid #ffffff20;
+    border-radius: 6px;
+    background: #292c35;
+    color: #e3e6ed;
+    cursor: pointer;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .dialog-content { min-height: 0; padding: 16px 18px 18px; overflow: auto; }
+  .room-facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    margin-bottom: 14px;
+    border: 1px solid #30323c;
+    background: #30323c;
+  }
+  .room-fact { min-width: 0; padding: 11px 12px; background: #1d1e25; }
+  .room-fact-label { color: #7f8ba0; font-size: 11px; }
+  .room-fact-value { margin-top: 5px; color: #e5e8ef; font-size: 13px; word-break: break-word; }
+  .voice-link { color: #77aee8; }
+  .room-detail-grid {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 14px;
+    min-height: 390px;
+  }
+  .detail-section { min-width: 0; border: 1px solid #30323c; background: #14151b; }
+  .detail-section h3 {
+    margin: 0;
+    padding: 11px 13px;
+    border-bottom: 1px solid #282a33;
+    color: #aebbd0;
+    font-size: 13px;
+  }
+  .detail-list { max-height: 440px; overflow: auto; }
+  .detail-empty { padding: 34px 14px; color: #68758a; text-align: center; font-size: 13px; }
+  .player-item { padding: 10px 12px; border-bottom: 1px solid #242630; }
+  .player-item:last-child { border-bottom: 0; }
+  .player-name { color: #e4e7ee; font-size: 13px; }
+  .player-id { margin-top: 4px; color: #667389; font: 11px "Courier New", monospace; word-break: break-all; }
+  .chat-item { padding: 10px 12px; border-bottom: 1px solid #242630; }
+  .chat-item:last-child { border-bottom: 0; }
+  .chat-meta { display: flex; justify-content: space-between; gap: 12px; color: #748198; font-size: 11px; }
+  .chat-sender { color: #d9bd76; font-weight: 650; }
+  .chat-text { margin-top: 5px; color: #dce0e9; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .detail-error { padding: 48px 20px; color: #e7a5a5; text-align: center; }
   @media (max-width: 860px) {
     .topbar { align-items: stretch; flex-direction: column; }
     .controls { min-width: 0; }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .room-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .room-detail-grid { grid-template-columns: 180px minmax(0, 1fr); }
   }
   @media (max-width: 560px) {
     .shell { width: min(100vw - 20px, 1180px); padding-top: 16px; }
     .controls { flex-direction: column; align-items: stretch; }
     .controls input { min-width: 0; }
     .metrics { grid-template-columns: 1fr; }
+    .room-detail-grid { grid-template-columns: 1fr; }
+    .detail-list { max-height: 280px; }
   }
 </style>
 </head>
@@ -312,6 +394,7 @@
             <th>已加入</th>
             <th>上限</th>
             <th>规则</th>
+            <th aria-label="操作"></th>
           </tr>
         </thead>
         <tbody id="room-body"></tbody>
@@ -330,12 +413,26 @@
     </div>
     <pre class="log-box empty-log" id="log-content">连接服务器后显示错误日志</pre>
   </section>
+
+  <dialog class="room-dialog" id="room-dialog">
+    <div class="dialog-head">
+      <div>
+        <h2 id="detail-title">房间详情</h2>
+        <div class="dialog-subtitle" id="detail-subtitle"></div>
+      </div>
+      <button class="icon-close" id="detail-close-btn" aria-label="关闭" title="关闭">×</button>
+    </div>
+    <div class="dialog-content" id="detail-content">
+      <div class="detail-empty">正在加载房间信息…</div>
+    </div>
+  </dialog>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
 let timer = null;
 let currentBase = '';
+let selectedRoomCode = '';
 
 function esc(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -407,12 +504,26 @@ async function fetchErrorLog() {
   return res.json();
 }
 
+async function fetchRoomDetail(code) {
+  const res = await fetch(`${currentBase}/dashboard/rooms/${encodeURIComponent(code)}`, { cache: 'no-store' });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      message = body.error || message;
+    } catch (_) {}
+    throw new Error(message);
+  }
+  return res.json();
+}
+
 async function refreshAll() {
   if (!currentBase) return;
   $('refresh-btn').disabled = true;
   try {
     const stats = await fetchStats();
     renderStats(stats);
+    if (selectedRoomCode) await refreshRoomDetail(true);
     await refreshLog();
     setStatus('on', `已连接 ${currentBase}`);
     showError('');
@@ -430,6 +541,7 @@ async function refreshStats() {
   try {
     const stats = await fetchStats();
     renderStats(stats);
+    if (selectedRoomCode) await refreshRoomDetail(true);
     setStatus('on', `已连接 ${currentBase}`);
     showError('');
   } catch (err) {
@@ -483,15 +595,102 @@ function renderRooms(rooms) {
       room.system ? '系统房间' : '玩家房间',
     ];
     return `
-      <tr>
+      <tr class="room-row" data-room-code="${esc(room.code)}">
         <td><strong>${esc(room.name || room.code)}</strong><div class="mono muted">${esc(room.code)}</div></td>
         <td>${esc(room.hostName || '-')}</td>
         <td><span class="pill">${room.onlinePlayers ?? 0}</span></td>
         <td>${room.registeredPlayers ?? 0}</td>
         <td>${room.maxPlayers ?? 30}</td>
         <td>${rules.map(r => `<span class="pill">${esc(r)}</span>`).join(' ')}</td>
+        <td class="room-action"><button class="small-btn room-open-btn" data-room-code="${esc(room.code)}">查看聊天</button></td>
       </tr>`;
   }).join('');
+}
+
+function safeHttpUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function formatMessageTime(timestamp) {
+  const value = Number(timestamp || 0);
+  if (!value) return '';
+  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function renderRoomDetail(room) {
+  $('detail-title').textContent = room.name || room.code || '房间详情';
+  $('detail-subtitle').textContent = `房间码 ${room.code || '-'} · 最近 ${Math.min((room.messages || []).length, 50)} 条聊天`;
+
+  const voiceUrl = safeHttpUrl(room.voiceLink);
+  const rules = [
+    room.limitPlayers ? `限制 ${room.maxPlayers || 30} 人` : '不限制人数',
+    room.autoStartOnFull ? '满员自动开始' : '手动开始',
+    room.system ? '系统房间' : '玩家房间',
+  ].join(' · ');
+  const players = [...(room.players || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'));
+  const messages = room.messages || [];
+  const playerHtml = players.length ? players.map(player => `
+    <div class="player-item">
+      <div class="player-name">${esc(player.name || '未知玩家')}</div>
+      <div class="player-id">${esc(player.userId || '-')}</div>
+    </div>`).join('') : '<div class="detail-empty">当前没有玩家</div>';
+  const messageHtml = messages.length ? messages.map(message => `
+    <div class="chat-item">
+      <div class="chat-meta"><span class="chat-sender">${esc(message.name || '未知玩家')}</span><time>${esc(formatMessageTime(message.timestamp))}</time></div>
+      <div class="chat-text">${esc(message.text || '')}</div>
+    </div>`).join('') : '<div class="detail-empty">暂无聊天记录</div>';
+
+  const messageList = $('detail-content').querySelector('#detail-messages');
+  const keepScrollAtBottom = !messageList || messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight < 32;
+  $('detail-content').innerHTML = `
+    <div class="room-facts">
+      <div class="room-fact"><div class="room-fact-label">房主</div><div class="room-fact-value">${esc(room.hostName || '-')}</div></div>
+      <div class="room-fact"><div class="room-fact-label">在线 / 已加入</div><div class="room-fact-value">${room.onlinePlayerCount || 0} / ${room.registeredPlayerCount || 0}</div></div>
+      <div class="room-fact"><div class="room-fact-label">房间规则</div><div class="room-fact-value">${esc(rules)}</div></div>
+      <div class="room-fact"><div class="room-fact-label">语音链接</div><div class="room-fact-value">${voiceUrl ? `<a class="voice-link" href="${esc(voiceUrl)}" target="_blank" rel="noopener noreferrer">${esc(room.voiceLink)}</a>` : '未设置'}</div></div>
+    </div>
+    <div class="room-detail-grid">
+      <section class="detail-section"><h3>当前玩家 (${players.length})</h3><div class="detail-list">${playerHtml}</div></section>
+      <section class="detail-section"><h3>聊天记录 (${messages.length})</h3><div class="detail-list" id="detail-messages">${messageHtml}</div></section>
+    </div>`;
+  if (keepScrollAtBottom) {
+    const nextMessageList = $('detail-content').querySelector('#detail-messages');
+    if (nextMessageList) nextMessageList.scrollTop = nextMessageList.scrollHeight;
+  }
+}
+
+async function refreshRoomDetail(silent = false) {
+  if (!selectedRoomCode || !currentBase) return;
+  try {
+    const room = await fetchRoomDetail(selectedRoomCode);
+    if (room.code !== selectedRoomCode) return;
+    renderRoomDetail(room);
+  } catch (err) {
+    if (!silent) $('detail-content').innerHTML = `<div class="detail-error">无法读取房间信息：${esc(err.message)}</div>`;
+    if (silent && /房间不存在|HTTP 404/.test(err.message)) closeRoomDetail();
+  }
+}
+
+function openRoomDetail(code) {
+  if (!code) return;
+  selectedRoomCode = code;
+  $('detail-title').textContent = '房间详情';
+  $('detail-subtitle').textContent = `房间码 ${code}`;
+  $('detail-content').innerHTML = '<div class="detail-empty">正在加载房间信息…</div>';
+  const dialog = $('room-dialog');
+  if (!dialog.open) dialog.showModal();
+  refreshRoomDetail();
+}
+
+function closeRoomDetail() {
+  selectedRoomCode = '';
+  const dialog = $('room-dialog');
+  if (dialog.open) dialog.close();
 }
 
 function renderLog(log) {
@@ -542,6 +741,15 @@ function connect() {
 $('connect-btn').addEventListener('click', connect);
 $('refresh-btn').addEventListener('click', refreshAll);
 $('log-refresh-btn').addEventListener('click', refreshLog);
+$('room-body').addEventListener('click', event => {
+  const target = event.target.closest('[data-room-code]');
+  if (target) openRoomDetail(target.dataset.roomCode);
+});
+$('detail-close-btn').addEventListener('click', closeRoomDetail);
+$('room-dialog').addEventListener('cancel', event => {
+  event.preventDefault();
+  closeRoomDetail();
+});
 $('server-url').addEventListener('keydown', event => {
   if (event.key === 'Enter') connect();
 });

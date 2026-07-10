@@ -53,20 +53,13 @@ pub fn run() {
             });
             Ok(())
         })
-        // While the stream service is running, hide the main window to the tray
-        // on close instead of quitting, so the local overlay HTTP server keeps
-        // serving OBS. The tray menu's quit action is the real exit path.
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
             }
 
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<crate::stream::state::StreamRuntimeState>();
-                if state.snapshot().running {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+            if let WindowEvent::CloseRequested { .. } = event {
+                window.app_handle().exit(0);
             }
         })
         .invoke_handler(invoke_handler!())

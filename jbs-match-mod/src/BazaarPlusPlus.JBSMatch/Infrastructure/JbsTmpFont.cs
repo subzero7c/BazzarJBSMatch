@@ -20,6 +20,7 @@ internal static class JbsTmpFont
     private const int AtlasSize = 2048;
 
     private static TMP_FontAsset? _fontAsset;
+    private static Font? _sourceFont;
     private static bool _loadFailureLogged;
 
     internal static bool TryApply(TMP_Text? text, string? sampleText)
@@ -65,6 +66,7 @@ internal static class JbsTmpFont
             }
 
             fontAsset.name = "JBS LXGWWenKai TMP";
+            _sourceFont = font;
             _fontAsset = fontAsset;
             JbsLog.Info(LogCategory, $"Loaded TMP UI font '{FontFileName}'.");
             return _fontAsset;
@@ -73,6 +75,27 @@ internal static class JbsTmpFont
         {
             LogLoadFailure(ex.Message);
             return null;
+        }
+    }
+
+    internal static void Shutdown()
+    {
+        try
+        {
+            if (_fontAsset != null)
+                UnityEngine.Object.Destroy(_fontAsset);
+            if (_sourceFont != null)
+                UnityEngine.Object.Destroy(_sourceFont);
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"Failed to release TMP font resources: {ex.Message}");
+        }
+        finally
+        {
+            _fontAsset = null;
+            _sourceFont = null;
+            _loadFailureLogged = false;
         }
     }
 

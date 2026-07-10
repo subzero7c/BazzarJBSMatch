@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>BazaarPlusPlus.JBSMatch</AssemblyName>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>BazaarPlusPlus Chat Match - Tournament Room Matching Mod</Description>
     <RootNamespace>BazaarPlusPlus.JBSMatch</RootNamespace>
     <LangVersion>12</LangVersion>
@@ -11,6 +16,10 @@
       https://api.nuget.org/v3/index.json;
       https://nuget.bepinex.dev/v3/index.json;
     </RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>$(DefineConstants);JBS_SERVER_ENVIRONMENT_SWITCH</DefineConstants>
   </PropertyGroup>
 
   <!-- Candidate install paths (mirrors main BazaarPlusPlus.csproj) -->

@@ -17,11 +17,13 @@ type InstallPage = ReturnType<typeof useInstallPage>;
 export function InstallActionsPanel({
   page,
   primaryMode,
-  onOpenInstallModal
+  onOpenInstallModal,
+  onOpenUninstallModal
 }: {
   page: InstallPage;
   primaryMode: 'install' | 'reinstall' | 'launch';
   onOpenInstallModal: () => void;
+  onOpenUninstallModal: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -86,7 +88,7 @@ export function InstallActionsPanel({
               <InstallActionButton
                 disabled={page.busy || !page.state.actions.can_uninstall}
                 busy={page.action === 'uninstall'}
-                onClick={page.uninstall}
+                onClick={onOpenUninstallModal}
                 icon={<Trash2 size={14} />}
                 label={t('actionUninstall')}
                 className="w-full"

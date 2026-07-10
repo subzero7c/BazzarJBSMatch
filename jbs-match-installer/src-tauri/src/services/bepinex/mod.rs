@@ -93,6 +93,13 @@ pub fn uninstall_bpp(
     let game_path = Path::new(&game_path);
     payload::ensure_valid_game_path(game_path)?;
 
+    if crate::services::game_process::is_bazaar_running_best_effort() {
+        return Err(
+            "uninstall_game_running: The Bazaar is running. Close the game before uninstalling."
+                .to_string(),
+        );
+    }
+
     #[cfg(target_os = "macos")]
     if !_steam_path.trim().is_empty() {
         crate::services::steam::prepare_steam_for_launch_option_update(

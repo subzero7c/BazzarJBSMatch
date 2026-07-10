@@ -199,6 +199,7 @@
   }
   #emoji-btn:hover { background: #383848; }
   #emoji-btn:disabled { background: #2a2a32; color: #555; cursor: default; }
+  #emoji-btn, #emoji-picker { display: none !important; }
   #send-btn {
     background: #38507a; border: 1px solid #ffffff1a; border-radius: 6px;
     color: #fff; cursor: pointer; font-size: 15px; padding: 9px 22px;
@@ -552,6 +553,7 @@ $('back-btn').addEventListener('click', () => {
 function handleMsg(msg) {
   switch (msg.type) {
     case 'welcome':
+      if (msg.roomName) $('chat-room-name').textContent = msg.roomName;
       appendSystem(`已连接到房间 ${msg.roomCode}（${msg.count}/${msg.max} 人）`);
       break;
     case 'join':
@@ -567,6 +569,10 @@ function handleMsg(msg) {
       break;
     case 'history':
       (msg.messages || []).forEach(m => appendChat(m.userId, m.name, m.text));
+      break;
+    case 'rename':
+      $('chat-room-name').textContent = msg.roomName;
+      appendSystem(`房间标题已从“${msg.oldRoomName}”修改为“${msg.roomName}”`);
       break;
     case 'error':
       appendSystem('错误：' + msg.message);
@@ -603,8 +609,13 @@ function scrollBottom() { const m = $('messages'); m.scrollTop = m.scrollHeight;
 $('send-btn').addEventListener('click', sendMsg);
 $('msg-input').addEventListener('keydown', e => e.key === 'Enter' && sendMsg());
 function sendMsg() {
-  const text = $('msg-input').value.trim();
+  const rawText = $('msg-input').value;
+  const text = rawText.trim();
   if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (rawText.length > 500 || !/^[\p{L}\p{N} ，。！？、：；—,.!?:;_\-"]+$/u.test(rawText)) {
+    appendSystem('消息包含不支持的特殊字符');
+    return;
+  }
   ws.send(JSON.stringify({ type: 'chat', text }));
   $('msg-input').value = '';
 }

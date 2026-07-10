@@ -549,7 +549,7 @@ mod tests {
         std::fs::create_dir_all(&data_dir).unwrap();
         let mod_dir = plugins_dir.join("BazzarJBSMatch");
         std::fs::create_dir_all(&mod_dir).unwrap();
-        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.version"), b"4.0.0").unwrap();
+        std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.version"), b"1.0.0").unwrap();
         std::fs::write(data_dir.join("stale.dll"), b"dll").unwrap();
 
         prepare_install_target(tmp.path()).unwrap();

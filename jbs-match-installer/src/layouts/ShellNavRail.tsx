@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Download, Info } from 'lucide-react';
+import { Download } from 'lucide-react';
 import clsx from 'clsx';
 import { useI18n } from '../i18n/LocaleProvider';
 
@@ -9,7 +9,6 @@ export function ShellNavRail() {
   return (
     <nav className="flex-none w-48 border-r border-[rgba(200,148,55,0.18)] bg-[#0b0906] flex flex-col py-6 z-0">
       <RailItem to="/" icon={<Download size={18} />} label={t('navInstall')} />
-      <RailItem to="/about" icon={<Info size={18} />} label={t('navAbout')} />
     </nav>
   );
 }

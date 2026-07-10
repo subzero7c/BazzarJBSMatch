@@ -18,6 +18,7 @@ pub(crate) struct InstallEnvironmentSnapshot {
     pub game_path: Option<String>,
     pub game_path_valid: bool,
     pub bepinex_installed: bool,
+    pub bpp_installed: bool,
     pub bpp_version: Option<String>,
     pub bundled_bpp_version: Option<String>,
     /// macOS <= 26: the "兼容模式" checkbox is offered as an opt-in. False on 27+
@@ -68,6 +69,10 @@ pub fn detect_for_install(
         .as_ref()
         .map(|path| is_bepinex_installed(path))
         .unwrap_or(false);
+    let bpp_installed = game_path
+        .as_ref()
+        .map(|path| game::is_bpp_installed(path))
+        .unwrap_or(false);
 
     // Launch-mode (trampoline) detection. `trampoline_applied` is recomputed here
     // (NOT cached in startup) so it tracks the live bundle state after an install,
@@ -86,10 +91,11 @@ pub fn detect_for_install(
             == Some(crate::services::bepinex::LaunchMode::Trampoline);
 
     crate::services::debug_log!(
-        "[detect_environment] resolved steam_path={:?} game_path={:?} bepinex_installed={} bundled_bpp_version={:?}",
+        "[detect_environment] resolved steam_path={:?} game_path={:?} bepinex_installed={} bpp_installed={} bundled_bpp_version={:?}",
         steam_path.as_ref().map(|path| path.display().to_string()),
         game_path.as_ref().map(|path| path.display().to_string()),
         bepinex_installed,
+        bpp_installed,
         startup.bundled_bpp_version
     );
 
@@ -99,6 +105,7 @@ pub fn detect_for_install(
         game_path: game_path.map(|path| path.to_string_lossy().into_owned()),
         game_path_valid,
         bepinex_installed,
+        bpp_installed,
         bpp_version,
         bundled_bpp_version: startup.bundled_bpp_version.clone(),
         compat_mode_available,

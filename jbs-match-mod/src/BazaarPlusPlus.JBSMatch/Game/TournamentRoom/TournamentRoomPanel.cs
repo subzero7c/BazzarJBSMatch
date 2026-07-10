@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Reflection;
 using BazaarPlusPlus.JBSMatch.Infrastructure;
 using TMPro;
@@ -15,43 +16,55 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 {
     private const int DefaultRoomMaxPlayers = 30;
     private const int MaxChatMessages = 20;
+    private const int MaxChatMessageLength = 500;
+    private const int MaxRoomNameLength = 20;
+    private const int MaxVoiceLinkLength = 500;
+    private const string AllowedChatPunctuation = "，。！？、：；—,.!?:;_-\"";
     private const int PanelSortingOrder = 32760;
-    private const float ButtonHeight = 64f;
-    private const float TextFieldHeight = 50f;
-    private const float DefaultPanelWidth = 1280f;
-    private const float DefaultPanelHeight = 840f;
+    private const float ButtonHeight = 52f;
+    private const float TextFieldHeight = 48f;
+    private const float PanelViewportScale = 0.94f;
     private const float MinPanelWidth = 720f;
     private const float MinPanelHeight = 520f;
     private const float PanelEdgePadding = 18f;
-    private const float RoomListPanelWidthScale = 0.72f;
-    private const float RoomListPanelMaxWidth = 1120f;
-    private const float RoomListBottomMenuReservedHeight = 152f;
+    private const float PanelDragVisibleWidth = 180f;
+    private const float PanelDragVisibleHeaderHeight = 64f;
     private const float ResizeHandleSize = 32f;
     private const float EdgeDockButtonWidth = 96f;
     private const float EdgeDockButtonHeight = 64f;
+    private const float CompactLayoutWidth = 900f;
+    private const float StackedLayoutWidth = 700f;
+    private const float CreateDialogMaxWidth = 620f;
     private const float RoomListAutoRefreshInterval = 10f;
     private const string LogCategory = "TournamentPanel";
 
-    private static readonly Color PanelBackground = Rgba(0.07f, 0.075f, 0.09f, 0.99f);
-    private static readonly Color SectionBackground = Rgba(0.105f, 0.115f, 0.14f, 0.98f);
-    private static readonly Color FrameBackground = Rgba(0.055f, 0.065f, 0.08f, 0.97f);
-    private static readonly Color RowBackground = Rgba(0.12f, 0.13f, 0.15f, 0.98f);
-    private static readonly Color RowSelectedBackground = Rgba(0.18f, 0.24f, 0.20f, 0.99f);
-    private static readonly Color Border = Rgba(0.48f, 0.40f, 0.26f, 0.58f);
-    private static readonly Color StrongBorder = Rgba(0.86f, 0.68f, 0.36f, 0.72f);
-    private static readonly Color TitleText = Rgba(0.97f, 0.85f, 0.57f, 1f);
-    private static readonly Color BodyText = Rgba(0.88f, 0.92f, 0.97f, 0.96f);
-    private static readonly Color MutedText = Rgba(0.68f, 0.74f, 0.82f, 0.92f);
-    private static readonly Color Accent = Rgba(0.46f, 0.70f, 0.92f, 0.96f);
-    private static readonly Color WarmAccent = Rgba(0.96f, 0.70f, 0.28f, 0.96f);
-    private static readonly Color ButtonBackground = Rgba(0.23f, 0.27f, 0.32f, 0.98f);
-    private static readonly Color PrimaryButtonBackground = Rgba(0.19f, 0.31f, 0.39f, 0.98f);
-    private static readonly Color GoodButtonBackground = Rgba(0.16f, 0.30f, 0.24f, 0.98f);
+    private static readonly Color PanelBackground = Rgba(0.09f, 0.09f, 0.11f, 0.98f);
+    private static readonly Color SectionBackground = Rgba(0.12f, 0.11f, 0.10f, 0.98f);
+    private static readonly Color FrameBackground = Rgba(0.065f, 0.06f, 0.065f, 0.98f);
+    private static readonly Color HeaderBackground = Rgba(0.17f, 0.13f, 0.075f, 0.98f);
+    private static readonly Color InputBackground = Rgba(0.075f, 0.07f, 0.075f, 0.99f);
+    private static readonly Color StatusBackground = Rgba(0.16f, 0.13f, 0.09f, 0.92f);
+    private static readonly Color RowBackground = Rgba(0.19f, 0.19f, 0.22f, 0.96f);
+    private static readonly Color RowHoverBackground = Rgba(0.25f, 0.22f, 0.17f, 0.98f);
+    private static readonly Color RowSelectedBackground = Rgba(0.23f, 0.35f, 0.22f, 0.96f);
+    private static readonly Color Border = Rgba(0.76f, 0.45f, 0.14f, 0.52f);
+    private static readonly Color StrongBorder = Rgba(0.76f, 0.45f, 0.14f, 0.78f);
+    private static readonly Color TitleText = Rgba(0.97f, 0.83f, 0.49f, 1f);
+    private static readonly Color BodyText = Rgba(0.93f, 0.93f, 0.95f, 1f);
+    private static readonly Color MutedText = Rgba(0.75f, 0.78f, 0.82f, 0.98f);
+    private static readonly Color Accent = Rgba(0.90f, 0.68f, 0.30f, 0.98f);
+    private static readonly Color WarmAccent = Rgba(0.97f, 0.83f, 0.49f, 1f);
+    private static readonly Color SuccessAccent = Rgba(0.78f, 0.86f, 0.46f, 0.98f);
+    private static readonly Color ButtonBackground = Rgba(0.19f, 0.19f, 0.22f, 0.98f);
+    private static readonly Color PrimaryButtonBackground = Rgba(0.34f, 0.25f, 0.12f, 0.98f);
+    private static readonly Color GoodButtonBackground = Rgba(0.23f, 0.35f, 0.22f, 0.96f);
     private static readonly Color DangerButtonBackground = Rgba(0.40f, 0.20f, 0.19f, 0.98f);
     private static Font? _resolvedUiFont;
+    private static Texture2D? _horizontalResizeCursor;
+    private static Texture2D? _verticalResizeCursor;
+    private static Texture2D? _diagonalResizeCursor;
 
     private static TournamentRoomPanel? _instance;
-    private static bool _applicationQuitting;
 
     public static bool IsVisible =>
         _instance != null && _instance._visible && _instance._panelObject != null;
@@ -75,8 +88,11 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private PanelSettings? _panelSettings;
     private VisualElement? _root;
     private VisualElement? _shell;
+    private VisualElement? _header;
     private Button? _edgeDockButton;
     private Label? _headerTitle;
+    private Label? _headerSubtitle;
+    private Button? _refreshButton;
     private Label? _statusText;
     private VisualElement? _roomListView;
     private VisualElement? _roomListColumn;
@@ -85,7 +101,14 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private Label? _emptyLabel;
     private TextField? _searchInput;
     private TextField? _manualRoomCodeInput;
+    private VisualElement? _joinTools;
+    private Button? _manualJoinButton;
+    private Button? _createRoomButton;
+    private VisualElement? _roomListFooter;
     private VisualElement? _createRoomOverlay;
+    private VisualElement? _createRoomDialog;
+    private VisualElement? _createRoomOptions;
+    private VisualElement? _createRoomButtons;
     private TextField? _roomCodeInput;
     private TextField? _roomNameInput;
     private TextField? _maxPlayersInput;
@@ -100,13 +123,33 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private readonly List<RoomEntry> _rooms = new();
 
     private VisualElement? _chatView;
+    private VisualElement? _chatHeader;
+    private VisualElement? _chatBody;
+    private VisualElement? _playerFrame;
+    private VisualElement? _chatInputRow;
     private Label? _chatRoomLabel;
     private Button? _copyRoomIdButton;
+    private Button? _renameRoomButton;
+    private Button? _resetPanelPositionButton;
+    private Button? _leaveHeaderButton;
+    private VisualElement? _renameRoomRow;
+    private TextField? _renameRoomInput;
+    private Button? _saveRoomNameButton;
+    private Button? _cancelRoomNameButton;
+    private VisualElement? _voiceLinkRow;
+    private Button? _voiceLinkButton;
+    private Button? _editVoiceLinkButton;
+    private VisualElement? _voiceLinkEditorRow;
+    private TextField? _voiceLinkInput;
+    private Button? _saveVoiceLinkButton;
+    private Button? _cancelVoiceLinkButton;
     private VisualElement? _playerListContainer;
     private Label? _playerCountLabel;
     private ScrollView? _chatScrollView;
     private VisualElement? _chatMsgContainer;
     private TextField? _chatInput;
+    private Button? _sendButton;
+    private Button? _leaveChatButton;
     private readonly List<Label> _chatLabels = new();
     private readonly List<PlayerEntry> _players = new();
     private TournamentChatClient? _chatClient;
@@ -126,8 +169,11 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private bool _nativeCreateInFlight;
     private bool _roomListFetchInFlight;
     private float _nextRoomListAutoRefreshTime;
+    private float _nextUpdateErrorLogTime;
     private bool _panelBoundsInitialized;
     private bool _panelBoundsUserAdjusted;
+    private bool? _compactLayoutApplied;
+    private bool? _stackedLayoutApplied;
     private bool _isEdgeDocked;
     private bool _isDraggingPanel;
     private bool _isResizingPanel;
@@ -137,12 +183,15 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private Vector2 _panelStartSize;
     private float _panelLeft;
     private float _panelTop;
-    private float _panelWidth = DefaultPanelWidth;
-    private float _panelHeight = DefaultPanelHeight;
+    private float _panelWidth;
+    private float _panelHeight;
+    private float _rootWidth;
+    private float _rootHeight;
 
     internal static void OpenFromDockButton(Transform? preferredSource = null)
     {
         var preferredCanvas = ResolvePreferredCanvas(preferredSource);
+        var createdPanel = false;
         if (_instance != null
             && preferredCanvas != null
             && _instance._panelObject != null
@@ -156,7 +205,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
 
         if (_instance == null)
+        {
             CreateInstance(preferredCanvas);
+            createdPanel = true;
+        }
 
         if (_instance == null)
         {
@@ -164,20 +216,21 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return;
         }
 
-        _instance._panelBoundsInitialized = false;
-        _instance._panelBoundsUserAdjusted = false;
+        if (createdPanel)
+        {
+            _instance._panelBoundsInitialized = false;
+            _instance._panelBoundsUserAdjusted = false;
+        }
         _instance.SetVisible(true);
         _instance.BringToFront();
     }
 
     internal static void Close() => _instance?.SetVisible(false);
 
+#if JBS_SERVER_ENVIRONMENT_SWITCH
     internal static void PrepareForServerEnvironmentSwitch()
     {
-        if (_instance == null)
-            return;
-
-        if (_instance._currentRoom != null)
+        if (_instance?._currentRoom != null)
             _instance.LeaveRoomAndReturnToList("Server environment switched");
     }
 
@@ -188,6 +241,26 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _instance.ShowRoomListView();
         _instance.RefreshRoomList();
+    }
+#endif
+
+    internal static void Shutdown()
+    {
+        var instance = _instance;
+        _instance = null;
+        _resolvedUiFont = null;
+        DestroyResizeCursors();
+        if (instance == null)
+            return;
+
+        try
+        {
+            Destroy(instance.gameObject);
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, "Failed to destroy tournament room panel", ex);
+        }
     }
 
     internal static void LeaveForNativeLobbyCancelled()
@@ -340,28 +413,52 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private void OnEnable() => _instance ??= this;
 
-    private void OnApplicationQuit()
-    {
-        _applicationQuitting = true;
-    }
-
     private void OnDestroy()
     {
         if (_instance == this)
             _instance = null;
         if (_panelSettings != null)
             Destroy(_panelSettings);
-        if (!_applicationQuitting)
-            return;
-
         BppTournamentRoomBridgeClient.LeaveRoom();
         var client = _chatClient;
         _chatClient = null;
         if (client != null)
-            _ = client.LeaveRoomAsync(JbsConfig.ServerWsUrl).ContinueWith(_ => client.Dispose());
+            _ = ShutdownChatClientAsync(client);
+    }
+
+    private static async System.Threading.Tasks.Task ShutdownChatClientAsync(
+        TournamentChatClient client)
+    {
+        try
+        {
+            await client.LeaveRoomAsync(JbsConfig.ServerWsUrl).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, "Failed to shut down tournament chat client", ex);
+        }
+        finally
+        {
+            client.Dispose();
+        }
     }
 
     private void Update()
+    {
+        try
+        {
+            UpdateCore();
+        }
+        catch (Exception ex)
+        {
+            if (Time.unscaledTime < _nextUpdateErrorLogTime)
+                return;
+            _nextUpdateErrorLogTime = Time.unscaledTime + 5f;
+            JbsLog.Error(LogCategory, "Tournament panel update failed", ex);
+        }
+    }
+
+    private void UpdateCore()
     {
         if (_pendingRoomOpen != null)
         {
@@ -643,10 +740,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _shell = shell;
         shell.pickingMode = PickingMode.Position;
         shell.style.position = Position.Absolute;
-        shell.style.width = DefaultPanelWidth;
-        shell.style.height = DefaultPanelHeight;
-        shell.style.left = PanelEdgePadding;
-        shell.style.top = PanelEdgePadding;
+        shell.style.width = Length.Percent(PanelViewportScale * 100f);
+        shell.style.height = Length.Percent(PanelViewportScale * 100f);
+        shell.style.left = Length.Percent((1f - PanelViewportScale) * 50f);
+        shell.style.top = Length.Percent((1f - PanelViewportScale) * 50f);
         shell.style.paddingLeft = 28f;
         shell.style.paddingRight = 28f;
         shell.style.paddingTop = 24f;
@@ -658,13 +755,14 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         root.Add(shell);
 
         var header = new VisualElement();
+        _header = header;
         header.style.height = 64f;
         header.style.flexDirection = FlexDirection.Row;
         header.style.alignItems = Align.Center;
         header.style.marginBottom = 16f;
         header.style.paddingLeft = 16f;
         header.style.paddingRight = 12f;
-        header.style.backgroundColor = Rgba(0.13f, 0.10f, 0.07f, 0.92f);
+        header.style.backgroundColor = HeaderBackground;
         ApplyBorder(header, Rgba(0.78f, 0.58f, 0.28f, 0.42f));
         ApplyRadius(header, 4f);
         header.pickingMode = PickingMode.Position;
@@ -678,11 +776,22 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _headerTitle = LabelText(JbsLocalization.Get("tournament.title"), 28, TitleText, FontStyle.Bold);
         titleBlock.Add(_headerTitle);
-        var subtitle = LabelText(JbsLocalization.Get("tournament.status.loading"), 13, MutedText);
-        subtitle.text = JbsLocalization.Get("tournament.manual.code_placeholder");
-        titleBlock.Add(subtitle);
+        _headerSubtitle = LabelText(JbsLocalization.Get("tournament.status.loading"), 13, MutedText);
+        _headerSubtitle.text = JbsLocalization.Get("tournament.manual.code_placeholder");
+        titleBlock.Add(_headerSubtitle);
+
+        var qqGroupLabel = LabelText(
+            JbsLocalization.Get("tournament.chat.qq_group", "1056158746"),
+            14,
+            Accent,
+            FontStyle.Bold
+        );
+        qqGroupLabel.style.flexShrink = 0f;
+        qqGroupLabel.style.marginRight = 16f;
+        header.Add(qqGroupLabel);
 
         var refreshButton = CreateButton(JbsLocalization.Get("tournament.button.refresh"), RefreshRoomList, PrimaryButtonBackground);
+        _refreshButton = refreshButton;
         refreshButton.style.width = 168f;
         header.Add(refreshButton);
 
@@ -729,21 +838,66 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         BuildEdgeDockButton(root);
 
-        var resizeHandle = new VisualElement();
-        resizeHandle.style.position = Position.Absolute;
-        resizeHandle.style.width = ResizeHandleSize;
-        resizeHandle.style.height = ResizeHandleSize;
-        resizeHandle.style.right = 0f;
-        resizeHandle.style.bottom = 0f;
-        resizeHandle.style.backgroundColor = Rgba(0.90f, 0.76f, 0.42f, 0.28f);
-        resizeHandle.pickingMode = PickingMode.Position;
-        shell.Add(resizeHandle);
-        AddResizeGripLines(resizeHandle);
-        RegisterPanelResize(resizeHandle);
+        var topDragHandle = new VisualElement();
+        topDragHandle.style.position = Position.Absolute;
+        topDragHandle.style.left = 0f;
+        topDragHandle.style.right = 12f;
+        topDragHandle.style.top = 0f;
+        topDragHandle.style.height = 22f;
+        topDragHandle.style.backgroundColor = Rgba(0.90f, 0.76f, 0.42f, 0.10f);
+        topDragHandle.pickingMode = PickingMode.Position;
+        shell.Add(topDragHandle);
+        RegisterPanelDrag(topDragHandle);
+
+        var rightResizeHandle = new VisualElement();
+        rightResizeHandle.style.position = Position.Absolute;
+        rightResizeHandle.style.width = 12f;
+        rightResizeHandle.style.right = 0f;
+        rightResizeHandle.style.top = 0f;
+        rightResizeHandle.style.bottom = ResizeHandleSize;
+        rightResizeHandle.style.backgroundColor = Rgba(0.90f, 0.76f, 0.42f, 0.08f);
+        rightResizeHandle.pickingMode = PickingMode.Position;
+        ApplyResizeCursor(rightResizeHandle, ref _horizontalResizeCursor, Vector2.right, "JBS_HorizontalResizeCursor");
+        shell.Add(rightResizeHandle);
+        RegisterPanelResize(rightResizeHandle, resizeWidth: true, resizeHeight: false);
+
+        var bottomResizeHandle = new VisualElement();
+        bottomResizeHandle.style.position = Position.Absolute;
+        bottomResizeHandle.style.height = 12f;
+        bottomResizeHandle.style.left = 0f;
+        bottomResizeHandle.style.right = ResizeHandleSize;
+        bottomResizeHandle.style.bottom = 0f;
+        bottomResizeHandle.style.backgroundColor = Rgba(0.90f, 0.76f, 0.42f, 0.08f);
+        bottomResizeHandle.pickingMode = PickingMode.Position;
+        ApplyResizeCursor(bottomResizeHandle, ref _verticalResizeCursor, Vector2.up, "JBS_VerticalResizeCursor");
+        shell.Add(bottomResizeHandle);
+        RegisterPanelResize(bottomResizeHandle, resizeWidth: false, resizeHeight: true);
+
+        var cornerResizeHandle = new VisualElement();
+        cornerResizeHandle.style.position = Position.Absolute;
+        cornerResizeHandle.style.width = ResizeHandleSize;
+        cornerResizeHandle.style.height = ResizeHandleSize;
+        cornerResizeHandle.style.right = 0f;
+        cornerResizeHandle.style.bottom = 0f;
+        cornerResizeHandle.style.backgroundColor = Rgba(0.90f, 0.76f, 0.42f, 0.28f);
+        cornerResizeHandle.pickingMode = PickingMode.Position;
+        ApplyResizeCursor(
+            cornerResizeHandle,
+            ref _diagonalResizeCursor,
+            new Vector2(1f, -1f).normalized,
+            "JBS_DiagonalResizeCursor"
+        );
+        shell.Add(cornerResizeHandle);
+        AddResizeGripLines(cornerResizeHandle);
+        RegisterPanelResize(cornerResizeHandle, resizeWidth: true, resizeHeight: true);
 
         BuildCreateRoomOverlay(shell);
 
-        root.RegisterCallback<GeometryChangedEvent>(_ => EnsurePanelBounds());
+        root.RegisterCallback<GeometryChangedEvent>(evt =>
+        {
+            CacheRootSize(evt.newRect.width, evt.newRect.height);
+            EnsurePanelBounds();
+        });
     }
 
     private static void AddResizeGripLines(VisualElement handle)
@@ -761,6 +915,85 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             line.pickingMode = PickingMode.Ignore;
             handle.Add(line);
         }
+    }
+
+    private static void ApplyResizeCursor(
+        VisualElement handle,
+        ref Texture2D? cursorTexture,
+        Vector2 direction,
+        string textureName
+    )
+    {
+        cursorTexture ??= CreateResizeCursorTexture(direction, textureName);
+        handle.style.cursor = new StyleCursor(new UnityEngine.UIElements.Cursor
+        {
+            texture = cursorTexture,
+            hotspot = new Vector2(16f, 16f)
+        });
+    }
+
+    private static Texture2D CreateResizeCursorTexture(Vector2 direction, string textureName)
+    {
+        const int size = 32;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false, true)
+        {
+            name = textureName,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        var pixels = new Color32[size * size];
+        var center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+        var perpendicular = new Vector2(-direction.y, direction.x);
+        var start = center - direction * 10f;
+        var end = center + direction * 10f;
+        var arrowInset = direction * 5f;
+        var arrowSide = perpendicular * 4f;
+
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var point = new Vector2(x, y);
+            var distance = Mathf.Min(
+                DistanceToSegment(point, start, end),
+                DistanceToSegment(point, end, center + arrowInset + arrowSide),
+                DistanceToSegment(point, end, center + arrowInset - arrowSide),
+                DistanceToSegment(point, start, center - arrowInset + arrowSide),
+                DistanceToSegment(point, start, center - arrowInset - arrowSide)
+            );
+            pixels[y * size + x] = distance <= 1.1f
+                ? new Color32(245, 245, 245, 255)
+                : distance <= 2.2f
+                    ? new Color32(25, 25, 25, 255)
+                    : new Color32(0, 0, 0, 0);
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return texture;
+    }
+
+    private static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+    {
+        var segment = end - start;
+        var lengthSquared = segment.sqrMagnitude;
+        if (lengthSquared <= Mathf.Epsilon)
+            return Vector2.Distance(point, start);
+        var t = Mathf.Clamp01(Vector2.Dot(point - start, segment) / lengthSquared);
+        return Vector2.Distance(point, start + segment * t);
+    }
+
+    private static void DestroyResizeCursors()
+    {
+        if (_horizontalResizeCursor != null)
+            Destroy(_horizontalResizeCursor);
+        if (_verticalResizeCursor != null)
+            Destroy(_verticalResizeCursor);
+        if (_diagonalResizeCursor != null)
+            Destroy(_diagonalResizeCursor);
+        _horizontalResizeCursor = null;
+        _verticalResizeCursor = null;
+        _diagonalResizeCursor = null;
     }
 
     private void BuildEdgeDockButton(VisualElement root)
@@ -789,6 +1022,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         tools.Add(_searchInput);
 
         var joinTools = new VisualElement();
+        _joinTools = joinTools;
         joinTools.style.flexDirection = FlexDirection.Row;
         joinTools.style.flexWrap = Wrap.Wrap;
         joinTools.style.alignItems = Align.Center;
@@ -797,6 +1031,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _manualRoomCodeInput = CreateTextField(JbsLocalization.Get("tournament.manual.code_placeholder"));
         _manualRoomCodeInput.style.flexGrow = 1f;
+        _manualRoomCodeInput.style.flexShrink = 1f;
         _manualRoomCodeInput.style.minWidth = 220f;
         _manualRoomCodeInput.maxLength = 6;
         _manualRoomCodeInput.RegisterValueChangedCallback(evt =>
@@ -810,11 +1045,13 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         joinTools.Add(_manualRoomCodeInput);
 
         var manualJoin = CreateButton(JbsLocalization.Get("tournament.button.join_by_code"), OnManualJoinRoom, PrimaryButtonBackground);
+        _manualJoinButton = manualJoin;
         manualJoin.style.width = 180f;
         manualJoin.style.marginLeft = 10f;
         joinTools.Add(manualJoin);
 
         var create = CreateButton(JbsLocalization.Get("tournament.button.create_room"), OnCreateRoomClicked, GoodButtonBackground);
+        _createRoomButton = create;
         create.style.width = 190f;
         create.style.marginLeft = 10f;
         joinTools.Add(create);
@@ -825,7 +1062,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         statusFrame.style.paddingLeft = 12f;
         statusFrame.style.paddingRight = 12f;
         statusFrame.style.justifyContent = Justify.Center;
-        statusFrame.style.backgroundColor = Rgba(0.12f, 0.105f, 0.08f, 0.88f);
+        statusFrame.style.backgroundColor = StatusBackground;
         ApplyBorder(statusFrame, Rgba(0.70f, 0.52f, 0.25f, 0.46f));
         ApplyRadius(statusFrame, 4f);
         parent.Add(statusFrame);
@@ -860,6 +1097,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _roomListContainer.Add(_emptyLabel);
 
         var footer = new VisualElement();
+        _roomListFooter = footer;
         footer.style.minHeight = ButtonHeight;
         footer.style.flexDirection = FlexDirection.Row;
         footer.style.alignItems = Align.Center;
@@ -888,13 +1126,17 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         ApplyRadius(parent, 4f);
 
         var chatHeader = new VisualElement();
+        _chatHeader = chatHeader;
         chatHeader.style.flexDirection = FlexDirection.Row;
         chatHeader.style.alignItems = Align.Center;
         chatHeader.style.marginBottom = 12f;
+        chatHeader.pickingMode = PickingMode.Position;
         parent.Add(chatHeader);
+        RegisterPanelDrag(chatHeader);
 
         _chatRoomLabel = LabelText("", 17, BodyText, FontStyle.Bold);
         _chatRoomLabel.style.flexGrow = 1f;
+        _chatRoomLabel.style.minWidth = 0f;
         _chatRoomLabel.style.whiteSpace = WhiteSpace.Normal;
         chatHeader.Add(_chatRoomLabel);
 
@@ -902,7 +1144,22 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _copyRoomIdButton.style.width = 150f;
         chatHeader.Add(_copyRoomIdButton);
 
+        _renameRoomButton = CreateButton(JbsLocalization.Get("tournament.button.rename_room"), OnRenameRoom, ButtonBackground);
+        _renameRoomButton.style.width = 150f;
+        _renameRoomButton.style.marginLeft = 8f;
+        chatHeader.Add(_renameRoomButton);
+
+        _resetPanelPositionButton = CreateButton(
+            JbsLocalization.Get("tournament.button.reset_position"),
+            ResetPanelPosition,
+            ButtonBackground
+        );
+        _resetPanelPositionButton.style.width = 150f;
+        _resetPanelPositionButton.style.marginLeft = 8f;
+        chatHeader.Add(_resetPanelPositionButton);
+
         var leaveHeaderButton = CreateButton(JbsLocalization.Get("tournament.button.leave_room"), OnLeaveRoom, DangerButtonBackground);
+        _leaveHeaderButton = leaveHeaderButton;
         leaveHeaderButton.style.width = 170f;
         leaveHeaderButton.style.marginLeft = 8f;
         chatHeader.Add(leaveHeaderButton);
@@ -912,7 +1169,118 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _disbandRoomButton.style.marginLeft = 8f;
         chatHeader.Add(_disbandRoomButton);
 
+        _voiceLinkRow = new VisualElement();
+        _voiceLinkRow.style.flexDirection = FlexDirection.Row;
+        _voiceLinkRow.style.alignItems = Align.Center;
+        _voiceLinkRow.style.marginBottom = 12f;
+        parent.Add(_voiceLinkRow);
+
+        var voiceLinkLabel = LabelText(JbsLocalization.Get("tournament.chat.voice_link"), 14, MutedText, FontStyle.Bold);
+        voiceLinkLabel.style.flexShrink = 0f;
+        _voiceLinkRow.Add(voiceLinkLabel);
+
+        _voiceLinkButton = CreateButton("", OnOpenVoiceLink, Color.clear);
+        _voiceLinkButton.style.flexGrow = 1f;
+        _voiceLinkButton.style.flexShrink = 1f;
+        _voiceLinkButton.style.minWidth = 0f;
+        _voiceLinkButton.style.height = 36f;
+        _voiceLinkButton.style.unityTextAlign = TextAnchor.MiddleLeft;
+        _voiceLinkButton.style.color = Accent;
+        _voiceLinkButton.style.borderLeftWidth = 0f;
+        _voiceLinkButton.style.borderRightWidth = 0f;
+        _voiceLinkButton.style.borderTopWidth = 0f;
+        _voiceLinkButton.style.borderBottomWidth = 0f;
+        _voiceLinkRow.Add(_voiceLinkButton);
+
+        _editVoiceLinkButton = CreateButton(JbsLocalization.Get("tournament.button.edit_voice_link"), OnEditVoiceLink, ButtonBackground);
+        _editVoiceLinkButton.style.width = 150f;
+        _editVoiceLinkButton.style.marginLeft = 8f;
+        _voiceLinkRow.Add(_editVoiceLinkButton);
+
+        _voiceLinkEditorRow = new VisualElement();
+        _voiceLinkEditorRow.style.flexDirection = FlexDirection.Row;
+        _voiceLinkEditorRow.style.alignItems = Align.Center;
+        _voiceLinkEditorRow.style.marginBottom = 12f;
+        _voiceLinkEditorRow.SetDisplay(false);
+        parent.Add(_voiceLinkEditorRow);
+
+        _voiceLinkInput = CreateTextField(JbsLocalization.Get("tournament.dialog.voice_link_placeholder"));
+        _voiceLinkInput.style.flexGrow = 1f;
+        _voiceLinkInput.style.flexShrink = 1f;
+        _voiceLinkInput.style.minWidth = 0f;
+        _voiceLinkInput.maxLength = MaxVoiceLinkLength;
+        EnableFocusClearedHint(
+            _voiceLinkInput,
+            JbsLocalization.Get("tournament.dialog.voice_link_placeholder")
+        );
+        _voiceLinkInput.RegisterCallback<KeyDownEvent>(evt =>
+        {
+            if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+            {
+                OnSaveVoiceLink();
+                evt.StopPropagation();
+            }
+            else if (evt.keyCode == KeyCode.Escape)
+            {
+                HideVoiceLinkEditor();
+                evt.StopPropagation();
+            }
+        });
+        _voiceLinkEditorRow.Add(_voiceLinkInput);
+
+        _saveVoiceLinkButton = CreateButton(JbsLocalization.Get("tournament.button.save_voice_link"), OnSaveVoiceLink, GoodButtonBackground);
+        _saveVoiceLinkButton.style.width = 132f;
+        _saveVoiceLinkButton.style.marginLeft = 8f;
+        _voiceLinkEditorRow.Add(_saveVoiceLinkButton);
+
+        _cancelVoiceLinkButton = CreateButton(JbsLocalization.Get("tournament.button.cancel"), HideVoiceLinkEditor, DangerButtonBackground);
+        _cancelVoiceLinkButton.style.width = 110f;
+        _cancelVoiceLinkButton.style.marginLeft = 8f;
+        _voiceLinkEditorRow.Add(_cancelVoiceLinkButton);
+
+        _renameRoomRow = new VisualElement();
+        _renameRoomRow.style.flexDirection = FlexDirection.Row;
+        _renameRoomRow.style.alignItems = Align.Center;
+        _renameRoomRow.style.marginBottom = 12f;
+        _renameRoomRow.SetDisplay(false);
+        parent.Add(_renameRoomRow);
+
+        _renameRoomInput = CreateTextField(JbsLocalization.Get("tournament.dialog.rename_room_placeholder"));
+        _renameRoomInput.style.flexGrow = 1f;
+        _renameRoomInput.style.flexShrink = 1f;
+        _renameRoomInput.style.minWidth = 0f;
+        _renameRoomInput.maxLength = MaxRoomNameLength;
+        EnableFocusClearedHint(
+            _renameRoomInput,
+            JbsLocalization.Get("tournament.dialog.rename_room_placeholder")
+        );
+        _renameRoomInput.RegisterCallback<KeyDownEvent>(evt =>
+        {
+            if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+            {
+                OnSaveRoomName();
+                evt.StopPropagation();
+            }
+            else if (evt.keyCode == KeyCode.Escape)
+            {
+                HideRenameRoomEditor();
+                evt.StopPropagation();
+            }
+        });
+        _renameRoomRow.Add(_renameRoomInput);
+
+        _saveRoomNameButton = CreateButton(JbsLocalization.Get("tournament.button.save_room_name"), OnSaveRoomName, GoodButtonBackground);
+        _saveRoomNameButton.style.width = 132f;
+        _saveRoomNameButton.style.marginLeft = 8f;
+        _renameRoomRow.Add(_saveRoomNameButton);
+
+        _cancelRoomNameButton = CreateButton(JbsLocalization.Get("tournament.button.cancel"), HideRenameRoomEditor, DangerButtonBackground);
+        _cancelRoomNameButton.style.width = 110f;
+        _cancelRoomNameButton.style.marginLeft = 8f;
+        _renameRoomRow.Add(_cancelRoomNameButton);
+
         var chatBody = new VisualElement();
+        _chatBody = chatBody;
         chatBody.style.flexGrow = 1f;
         chatBody.style.minHeight = 0f;
         chatBody.style.flexDirection = FlexDirection.Row;
@@ -941,6 +1309,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatScrollView.Add(_chatMsgContainer);
 
         var playerFrame = new VisualElement();
+        _playerFrame = playerFrame;
         playerFrame.style.width = 200f;
         playerFrame.style.flexShrink = 0f;
         playerFrame.style.minHeight = 0f;
@@ -963,6 +1332,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         playerFrame.Add(_playerListContainer);
 
         var inputRow = new VisualElement();
+        _chatInputRow = inputRow;
         inputRow.style.minHeight = ButtonHeight;
         inputRow.style.flexDirection = FlexDirection.Row;
         inputRow.style.alignItems = Align.Center;
@@ -971,6 +1341,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _chatInput = CreateTextField(JbsLocalization.Get("tournament.chat.input_placeholder"));
         _chatInput.style.flexGrow = 1f;
+        _chatInput.maxLength = MaxChatMessageLength;
         _chatInput.RegisterCallback<KeyDownEvent>(evt =>
         {
             if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter)
@@ -981,11 +1352,13 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         inputRow.Add(_chatInput);
 
         var send = CreateButton(JbsLocalization.Get("tournament.button.send"), OnChatSend, PrimaryButtonBackground);
+        _sendButton = send;
         send.style.width = 142f;
         send.style.marginLeft = 10f;
         inputRow.Add(send);
 
         var leave = CreateButton(JbsLocalization.Get("tournament.button.leave_room"), OnLeaveRoom, DangerButtonBackground);
+        _leaveChatButton = leave;
         leave.style.width = 142f;
         leave.style.marginLeft = 10f;
         inputRow.Add(leave);
@@ -1007,8 +1380,9 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         root.Add(_createRoomOverlay);
 
         var dialog = new VisualElement();
+        _createRoomDialog = dialog;
         dialog.pickingMode = PickingMode.Position;
-        dialog.style.width = 620f;
+        dialog.style.width = CreateDialogMaxWidth;
         dialog.style.paddingLeft = 24f;
         dialog.style.paddingRight = 24f;
         dialog.style.paddingTop = 22f;
@@ -1021,7 +1395,11 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _roomNameInput = CreateTextField(JbsLocalization.Get("tournament.dialog.room_name_placeholder"));
         _roomNameInput.style.marginTop = 18f;
-        _roomNameInput.maxLength = 20;
+        _roomNameInput.maxLength = MaxRoomNameLength;
+        EnableFocusClearedHint(
+            _roomNameInput,
+            JbsLocalization.Get("tournament.dialog.room_name_placeholder")
+        );
         dialog.Add(_roomNameInput);
 
         _roomCodeInput = CreateTextField(JbsLocalization.Get("tournament.dialog.room_code_placeholder"));
@@ -1045,6 +1423,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         dialog.Add(_createDialogStatus);
 
         var options = new VisualElement();
+        _createRoomOptions = options;
         options.style.flexDirection = FlexDirection.Row;
         options.style.marginTop = 10f;
         dialog.Add(options);
@@ -1064,6 +1443,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         dialog.Add(_maxPlayersInput);
 
         var buttons = new VisualElement();
+        _createRoomButtons = buttons;
         buttons.style.minHeight = ButtonHeight;
         buttons.style.flexDirection = FlexDirection.Row;
         buttons.style.marginTop = 18f;
@@ -1166,7 +1546,6 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         if (_playerCountLabel != null)
             _playerCountLabel.text = JbsLocalization.Get("tournament.chat.player_count", GetDisplayedPlayerCount());
 
-        _chatClient?.ReportRoomCount(JbsConfig.ServerWsUrl, GetDisplayedPlayerCount());
     }
 
     private void RefreshChatRoomHeader()
@@ -1179,11 +1558,32 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatRoomLabel.text = JbsLocalization.Get("tournament.chat.room_info", _currentRoom.Name, count, max)
             + "\n"
             + JbsLocalization.Get("tournament.chat.room_code", _currentRoom.Id);
+        RefreshVoiceLink();
+    }
+
+    private void RefreshVoiceLink()
+    {
+        if (_voiceLinkButton == null)
+            return;
+
+        var voiceLink = _currentRoom?.VoiceLink ?? string.Empty;
+        var hasLink = IsSafeVoiceLink(voiceLink);
+        _voiceLinkButton.text = hasLink
+            ? voiceLink
+            : JbsLocalization.Get("tournament.chat.voice_link_empty");
+        _voiceLinkButton.SetEnabled(hasLink);
     }
 
     private void RefreshHostControls()
     {
         _disbandRoomButton?.SetDisplay(_currentPlayerIsHost);
+        _renameRoomButton?.SetDisplay(_currentPlayerIsHost);
+        _editVoiceLinkButton?.SetDisplay(_currentPlayerIsHost);
+        if (!_currentPlayerIsHost)
+        {
+            HideRenameRoomEditor();
+            HideVoiceLinkEditor();
+        }
     }
 
     private void HandleIncomingMessage(ChatMessage msg)
@@ -1192,6 +1592,21 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         {
             AppendChatMessage(msg);
             OnRoomDisbandedByHost();
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(msg.RoomName))
+            ApplyRoomName(msg.RoomName!, msg.RoomCode);
+        if (msg.VoiceLink != null)
+            ApplyVoiceLink(msg.VoiceLink, msg.RoomCode);
+        if (msg.IsRoomRenamed)
+        {
+            AppendChatMessage(msg);
+            return;
+        }
+        if (msg.IsVoiceLinkUpdated)
+        {
+            AppendChatMessage(msg);
             return;
         }
 
@@ -1314,6 +1729,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                 ?? JbsJson.String(obj, "hostUserID")
                 ?? JbsJson.String(obj, "hostId")
                 ?? "";
+            var voiceLink = JbsJson.String(obj, "voiceLink") ?? "";
             var count = JbsJson.Int(obj, "playerCount", JbsJson.Int(obj, "count"));
             var max = JbsJson.Int(obj, "maxPlayers", JbsJson.Int(obj, "max"));
             var limitPlayers = JbsJson.Bool(obj, "limitPlayers");
@@ -1321,7 +1737,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             if (max <= 0)
                 max = DefaultRoomMaxPlayers;
             if (!string.IsNullOrEmpty(code))
-                rooms.Add(new RoomEntry(code, name, host, hostUserId, count, max, limitPlayers, autoStartOnFull));
+                rooms.Add(new RoomEntry(code, name, host, hostUserId, count, max, limitPlayers, autoStartOnFull, voiceLink));
         }
 
         return rooms;
@@ -1394,7 +1810,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         row.style.backgroundColor = RowBackground;
         ApplyBorder(row, Rgba(0.42f, 0.34f, 0.22f, 0.44f));
         ApplyRadius(row, 4f);
-        RegisterHoverFeedback(row, RowBackground, Rgba(0.14f, 0.18f, 0.24f, 0.99f));
+        RegisterHoverFeedback(row, RowBackground, RowHoverBackground);
 
         var accent = new VisualElement();
         accent.style.width = 5f;
@@ -1435,17 +1851,19 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         host.style.whiteSpace = WhiteSpace.NoWrap;
         bottom.Add(host);
 
-        bottom.Add(Pill(FormatHostUserId(room.HostUserId), Rgba(0.55f, 0.72f, 0.82f, 1f)));
+        bottom.Add(Pill(FormatHostUserId(room.HostUserId), MutedText));
         bottom.Add(Pill(FormatRoomOptions(room), WarmAccent));
         bottom.Add(Pill(JbsLocalization.Get("tournament.room.player_count", room.CurrentPlayers, room.MaxPlayers),
-            room.CurrentPlayers >= room.MaxPlayers ? DangerButtonBackground : BodyText));
+            room.CurrentPlayers >= room.MaxPlayers ? DangerButtonBackground : SuccessAccent));
 
         var join = CreateButton(JbsLocalization.Get("tournament.button.join_inline"), () => JoinRoom(room), PrimaryButtonBackground);
+        join.name = "RoomJoinButton";
         join.style.width = 140f;
         join.style.marginLeft = 12f;
         row.Add(join);
 
         var view = new RoomRowView(row, room);
+        ApplyRoomRowLayout(row, _stackedLayoutApplied == true);
         row.RegisterCallback<ClickEvent>(_ => OnRoomRowClicked(view));
         return view;
     }
@@ -1476,7 +1894,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         if (_createRoomOverlay == null)
             return;
 
-        _roomNameInput?.SetValueWithoutNotify(string.Empty);
+        SetTextFieldValueOrHint(_roomNameInput, string.Empty);
         _roomCodeInput?.SetValueWithoutNotify(string.Empty);
         _maxPlayersInput?.SetValueWithoutNotify(DefaultRoomMaxPlayers.ToString(System.Globalization.CultureInfo.InvariantCulture));
         SetCreateDialogStatus(null);
@@ -1484,7 +1902,6 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _createAutoStartOnFull = false;
         RefreshCreateRoomOptionLabels();
         _createRoomOverlay.SetDisplay(true);
-        _roomNameInput?.schedule.Execute(() => _roomNameInput?.Focus()).StartingIn(0);
     }
 
     private void OnConfirmCreateRoom()
@@ -1495,7 +1912,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return;
         }
 
-        var roomName = _roomNameInput?.value?.Trim();
+        var roomName = ReadTextFieldValue(_roomNameInput);
         if (string.IsNullOrEmpty(roomName))
         {
             SetCreateDialogStatus(JbsLocalization.Get("tournament.error.room_name_empty"));
@@ -1962,6 +2379,173 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         JbsLog.Info(LogCategory, $"Room ID copied: {_currentRoom.Id}");
     }
 
+    private void OnRenameRoom()
+    {
+        if (!_currentPlayerIsHost || _currentRoom == null || _renameRoomRow == null)
+            return;
+
+        SetTextFieldValueOrHint(_renameRoomInput, _currentRoom.Name);
+        _renameRoomRow.SetDisplay(true);
+        _renameRoomInput?.schedule.Execute(() => _renameRoomInput?.Focus()).StartingIn(0);
+    }
+
+    private void OnOpenVoiceLink()
+    {
+        var voiceLink = _currentRoom?.VoiceLink;
+        if (IsSafeVoiceLink(voiceLink))
+            Application.OpenURL(voiceLink!);
+    }
+
+    private void OnEditVoiceLink()
+    {
+        if (!_currentPlayerIsHost || _currentRoom == null || _voiceLinkEditorRow == null)
+            return;
+
+        SetTextFieldValueOrHint(_voiceLinkInput, _currentRoom.VoiceLink);
+        _voiceLinkEditorRow.SetDisplay(true);
+    }
+
+    private void HideVoiceLinkEditor()
+    {
+        _voiceLinkEditorRow?.SetDisplay(false);
+        _saveVoiceLinkButton?.SetEnabled(true);
+    }
+
+    private void OnSaveVoiceLink()
+    {
+        if (!_currentPlayerIsHost || _currentRoom == null || _chatClient == null)
+            return;
+
+        var voiceLink = ReadTextFieldValue(_voiceLinkInput) ?? string.Empty;
+        if (voiceLink.Length > 0 && !IsSafeVoiceLink(voiceLink))
+        {
+            AppendChatMessage(ChatMessage.System(JbsLocalization.Get("tournament.error.voice_link_invalid")));
+            return;
+        }
+        if (string.Equals(voiceLink, _currentRoom.VoiceLink, StringComparison.Ordinal))
+        {
+            HideVoiceLinkEditor();
+            return;
+        }
+
+        _saveVoiceLinkButton?.SetEnabled(false);
+        _ = UpdateVoiceLinkAsync(_currentRoom.Id, voiceLink);
+    }
+
+    private async System.Threading.Tasks.Task UpdateVoiceLinkAsync(string roomId, string voiceLink)
+    {
+        if (_chatClient == null)
+            return;
+
+        try
+        {
+            var updated = await _chatClient.UpdateVoiceLinkAsync(JbsConfig.ServerWsUrl, voiceLink);
+            if (updated && ApplyVoiceLink(voiceLink, roomId))
+                HideVoiceLinkEditor();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Unexpected voice link update failure for {roomId}", ex);
+        }
+        finally
+        {
+            _saveVoiceLinkButton?.SetEnabled(true);
+        }
+    }
+
+    private bool ApplyVoiceLink(string voiceLink, string? expectedRoomId = null)
+    {
+        var normalized = voiceLink.Trim();
+        if (_currentRoom == null
+            || (normalized.Length > 0 && !IsSafeVoiceLink(normalized))
+            || (!string.IsNullOrWhiteSpace(expectedRoomId)
+                && !string.Equals(_currentRoom.Id, expectedRoomId, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        _currentRoom.SetVoiceLink(normalized);
+        foreach (var room in _rooms)
+            if (string.Equals(room.Id, _currentRoom.Id, StringComparison.OrdinalIgnoreCase))
+                room.SetVoiceLink(normalized);
+
+        RefreshVoiceLink();
+        return true;
+    }
+
+    private static bool IsSafeVoiceLink(string? voiceLink) =>
+        Uri.TryCreate(voiceLink, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+        && !string.IsNullOrWhiteSpace(uri.Host)
+        && voiceLink!.Length <= MaxVoiceLinkLength;
+
+    private void HideRenameRoomEditor()
+    {
+        _renameRoomRow?.SetDisplay(false);
+        _saveRoomNameButton?.SetEnabled(true);
+    }
+
+    private void OnSaveRoomName()
+    {
+        if (!_currentPlayerIsHost || _currentRoom == null || _chatClient == null)
+            return;
+
+        var roomName = ReadTextFieldValue(_renameRoomInput);
+        if (string.IsNullOrEmpty(roomName))
+        {
+            AppendChatMessage(ChatMessage.System(JbsLocalization.Get("tournament.error.room_name_empty")));
+            return;
+        }
+        if (roomName.Length > MaxRoomNameLength)
+            return;
+        if (string.Equals(roomName, _currentRoom.Name, StringComparison.Ordinal))
+        {
+            HideRenameRoomEditor();
+            return;
+        }
+
+        _saveRoomNameButton?.SetEnabled(false);
+        _ = RenameRoomAsync(_currentRoom.Id, roomName);
+    }
+
+    private async System.Threading.Tasks.Task RenameRoomAsync(string roomId, string roomName)
+    {
+        if (_chatClient == null)
+            return;
+
+        try
+        {
+            var renamed = await _chatClient.RenameRoomAsync(JbsConfig.ServerWsUrl, roomName);
+            if (renamed && ApplyRoomName(roomName, roomId))
+                HideRenameRoomEditor();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Unexpected room rename failure for {roomId}", ex);
+        }
+        finally
+        {
+            _saveRoomNameButton?.SetEnabled(true);
+        }
+    }
+
+    private bool ApplyRoomName(string roomName, string? expectedRoomId = null)
+    {
+        var normalized = roomName.Trim();
+        if (_currentRoom == null
+            || normalized.Length == 0
+            || (!string.IsNullOrWhiteSpace(expectedRoomId)
+                && !string.Equals(_currentRoom.Id, expectedRoomId, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        _currentRoom.Rename(normalized);
+        foreach (var room in _rooms)
+            if (string.Equals(room.Id, _currentRoom.Id, StringComparison.OrdinalIgnoreCase))
+                room.Rename(normalized);
+
+        RefreshChatRoomHeader();
+        BppTournamentRoomBridgeClient.EnterRoom(_currentRoom.Id, normalized);
+        return true;
+    }
+
     private void OnDisbandRoom()
     {
         if (!_currentPlayerIsHost || _currentRoom == null || _chatClient == null)
@@ -1975,13 +2559,20 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return;
 
         var roomId = _currentRoom.Id;
-        if (await _chatClient.DisbandRoomAsync(JbsConfig.ServerWsUrl))
+        try
         {
-            JbsLog.Info(LogCategory, $"Room disbanded: {roomId}");
-            LeaveCurrentRoomState();
-            SetStatus(JbsLocalization.Get("tournament.status.room_disbanded"));
-            ShowRoomListView();
-            RefreshRoomList();
+            if (await _chatClient.DisbandRoomAsync(JbsConfig.ServerWsUrl))
+            {
+                JbsLog.Info(LogCategory, $"Room disbanded: {roomId}");
+                LeaveCurrentRoomState();
+                SetStatus(JbsLocalization.Get("tournament.status.room_disbanded"));
+                ShowRoomListView();
+                RefreshRoomList();
+            }
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Unexpected room disband failure for {roomId}", ex);
         }
     }
 
@@ -2014,11 +2605,50 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private void OnChatSend()
     {
-        var text = _chatInput?.value?.Trim();
-        if (string.IsNullOrEmpty(text))
+        var rawText = _chatInput?.value ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(rawText))
             return;
+        if (!IsAllowedChatText(rawText))
+        {
+            AppendChatMessage(ChatMessage.System(JbsLocalization.Get("tournament.error.invalid_chat_characters")));
+            return;
+        }
+
+        var text = rawText.Trim();
         _chatInput?.SetValueWithoutNotify(string.Empty);
-        _chatClient?.SendChatMessage(text!);
+        _chatClient?.SendChatMessage(text);
+    }
+
+    private static bool IsAllowedChatText(string text)
+    {
+        if (text.Length == 0 || text.Length > MaxChatMessageLength)
+            return false;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var category = CharUnicodeInfo.GetUnicodeCategory(text, i);
+            if (char.IsHighSurrogate(text[i])
+                && i + 1 < text.Length
+                && char.IsLowSurrogate(text[i + 1]))
+                i++;
+
+            if (category is UnicodeCategory.UppercaseLetter
+                or UnicodeCategory.LowercaseLetter
+                or UnicodeCategory.TitlecaseLetter
+                or UnicodeCategory.ModifierLetter
+                or UnicodeCategory.OtherLetter
+                or UnicodeCategory.DecimalDigitNumber
+                or UnicodeCategory.LetterNumber
+                or UnicodeCategory.OtherNumber)
+                continue;
+
+            var character = text[i];
+            if (character == ' ' || AllowedChatPunctuation.IndexOf(character) >= 0)
+                continue;
+            return false;
+        }
+
+        return true;
     }
 
     private void OnRoomRowClicked(RoomRowView rowView)
@@ -2075,12 +2705,21 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return;
         }
 
-        if (notifyServer)
-            await client.LeaveRoomAsync(JbsConfig.ServerWsUrl).ConfigureAwait(false);
-        else
-            await client.DisconnectAsync().ConfigureAwait(false);
-
-        BppTournamentRoomBridgeClient.LeaveRoom();
+        try
+        {
+            if (notifyServer)
+                await client.LeaveRoomAsync(JbsConfig.ServerWsUrl).ConfigureAwait(false);
+            else
+                await client.DisconnectAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, "Failed to leave tournament chat", ex);
+        }
+        finally
+        {
+            BppTournamentRoomBridgeClient.LeaveRoom();
+        }
     }
 
     private string? DrainChatClientSystemMessages()
@@ -2113,7 +2752,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                     playerName = username.Trim();
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            JbsLog.Debug(LogCategory, $"Failed to resolve player name: {ex.Message}");
+        }
 
         return AppendSelectedHero(playerName);
     }
@@ -2183,20 +2825,22 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private void RegisterPanelDrag(VisualElement dragSurface)
     {
         dragSurface.RegisterCallback<PointerDownEvent>(evt =>
-        {
-            if (_shell == null || IsInteractiveDragTarget(evt.target as VisualElement, dragSurface))
-                return;
+            {
+                if (_shell == null || IsInteractiveDragTarget(evt.target as VisualElement, dragSurface))
+                    return;
 
-            _panelBoundsUserAdjusted = true;
-            _isDraggingPanel = true;
-            _isResizingPanel = false;
-            _activePointerId = evt.pointerId;
-            _pointerStart = new Vector2(evt.position.x, evt.position.y);
-            _panelStartPosition = new Vector2(_panelLeft, _panelTop);
-            dragSurface.CapturePointer(evt.pointerId);
-            BringToFront();
-            evt.StopPropagation();
-        });
+                _panelBoundsUserAdjusted = true;
+                _isDraggingPanel = true;
+                _isResizingPanel = false;
+                _activePointerId = evt.pointerId;
+                _pointerStart = new Vector2(evt.position.x, evt.position.y);
+                _panelStartPosition = new Vector2(_panelLeft, _panelTop);
+                dragSurface.CapturePointer(evt.pointerId);
+                BringToFront();
+                evt.StopPropagation();
+            },
+            TrickleDown.TrickleDown
+        );
         dragSurface.RegisterCallback<PointerMoveEvent>(evt =>
         {
             if (!_isDraggingPanel || evt.pointerId != _activePointerId)
@@ -2211,7 +2855,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         dragSurface.RegisterCallback<PointerCancelEvent>(evt => EndPanelPointerAction(dragSurface, evt.pointerId));
     }
 
-    private void RegisterPanelResize(VisualElement resizeHandle)
+    private void RegisterPanelResize(VisualElement resizeHandle, bool resizeWidth, bool resizeHeight)
     {
         resizeHandle.RegisterCallback<PointerDownEvent>(evt =>
         {
@@ -2232,7 +2876,9 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
             var current = new Vector2(evt.position.x, evt.position.y);
             var delta = current - _pointerStart;
-            SetPanelBounds(_panelLeft, _panelTop, _panelStartSize.x + delta.x, _panelStartSize.y + delta.y);
+            var width = resizeWidth ? _panelStartSize.x + delta.x : _panelStartSize.x;
+            var height = resizeHeight ? _panelStartSize.y + delta.y : _panelStartSize.y;
+            SetPanelBounds(_panelLeft, _panelTop, width, height);
             evt.StopPropagation();
         });
         resizeHandle.RegisterCallback<PointerUpEvent>(evt => EndPanelPointerAction(resizeHandle, evt.pointerId));
@@ -2267,8 +2913,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         if (_root == null || _edgeDockButton == null)
             return;
 
-        var rootHeight = _root.resolvedStyle.height;
-        if (rootHeight <= 1f)
+        if (!TryGetRootSize(out _, out var rootHeight))
             return;
 
         var top = Mathf.Clamp(
@@ -2305,26 +2950,35 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         if (_root == null || _shell == null)
             return;
 
-        var rootWidth = _root.resolvedStyle.width;
-        var rootHeight = _root.resolvedStyle.height;
-        if (rootWidth <= 1f || rootHeight <= 1f)
+        if (!TryGetRootSize(out var rootWidth, out var rootHeight))
             return;
 
-        if (!_panelBoundsInitialized)
+        if (!_panelBoundsUserAdjusted)
         {
-            var nativeBounds = ResolveTournamentMainPanelBounds(rootWidth, rootHeight);
             var width = Mathf.Min(
-                nativeBounds?.width ?? DefaultPanelWidth,
+                rootWidth * PanelViewportScale,
                 Mathf.Max(120f, rootWidth - PanelEdgePadding * 2f)
             );
             var height = Mathf.Min(
-                nativeBounds?.height ?? DefaultPanelHeight,
+                rootHeight * PanelViewportScale,
                 Mathf.Max(120f, rootHeight - PanelEdgePadding * 2f)
             );
-            var left = nativeBounds?.x ?? (rootWidth - width) * 0.5f;
-            var top = nativeBounds?.y ?? (rootHeight - height) * 0.5f;
+            var left = CalculateCenteredPanelOffset(rootWidth, width);
+            var top = CalculateCenteredPanelOffset(rootHeight, height);
+            var boundsChanged = !_panelBoundsInitialized
+                || Mathf.Abs(_panelWidth - width) > 1f
+                || Mathf.Abs(_panelHeight - height) > 1f
+                || Mathf.Abs(_panelLeft - left) > 1f
+                || Mathf.Abs(_panelTop - top) > 1f;
             _panelBoundsInitialized = true;
             SetPanelBounds(left, top, width, height);
+            if (boundsChanged)
+            {
+                JbsLog.Info(
+                    LogCategory,
+                    $"Applied responsive panel bounds: root={rootWidth:F0}x{rootHeight:F0}, panel={_panelWidth:F0}x{_panelHeight:F0}, position={_panelLeft:F0},{_panelTop:F0}"
+                );
+            }
             return;
         }
 
@@ -2334,14 +2988,32 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         SetPanelBounds(_panelLeft, _panelTop, _panelWidth, _panelHeight);
     }
 
+    private static float CalculateCenteredPanelOffset(float availableSize, float panelSize) =>
+        Mathf.Max(0f, (availableSize - panelSize) * 0.5f);
+
+    private void ResetPanelPosition()
+    {
+        if (_root == null)
+            return;
+
+        if (!TryGetRootSize(out var rootWidth, out var rootHeight))
+            return;
+
+        _panelBoundsUserAdjusted = true;
+        SetPanelBounds(
+            CalculateCenteredPanelOffset(rootWidth, _panelWidth),
+            CalculateCenteredPanelOffset(rootHeight, _panelHeight),
+            _panelWidth,
+            _panelHeight
+        );
+    }
+
     private void SetPanelBounds(float left, float top, float width, float height)
     {
         if (_root == null || _shell == null)
             return;
 
-        var rootWidth = _root.resolvedStyle.width;
-        var rootHeight = _root.resolvedStyle.height;
-        if (rootWidth <= 1f || rootHeight <= 1f)
+        if (!TryGetRootSize(out var rootWidth, out var rootHeight))
             return;
 
         var minWidth = Mathf.Min(MinPanelWidth, Mathf.Max(120f, rootWidth - PanelEdgePadding * 2f));
@@ -2352,10 +3024,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         width = Mathf.Clamp(width, minWidth, maxWidth);
         height = Mathf.Clamp(height, minHeight, maxHeight);
 
-        var minLeft = rootWidth > width + PanelEdgePadding * 2f ? PanelEdgePadding : 0f;
-        var minTop = rootHeight > height + PanelEdgePadding * 2f ? PanelEdgePadding : 0f;
-        var maxLeft = Mathf.Max(minLeft, rootWidth - width - minLeft);
-        var maxTop = Mathf.Max(minTop, rootHeight - height - minTop);
+        var visibleWidth = Mathf.Min(PanelDragVisibleWidth, width);
+        var visibleHeaderHeight = Mathf.Min(PanelDragVisibleHeaderHeight, height);
+        var minLeft = visibleWidth - width;
+        var minTop = 0f;
+        var maxLeft = Mathf.Max(minLeft, rootWidth - visibleWidth);
+        var maxTop = Mathf.Max(minTop, rootHeight - visibleHeaderHeight);
 
         _panelLeft = Mathf.Clamp(left, minLeft, maxLeft);
         _panelTop = Mathf.Clamp(top, minTop, maxTop);
@@ -2365,73 +3039,38 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         ApplyPanelVisualBounds(_panelLeft, _panelTop, _panelWidth, _panelHeight);
     }
 
-    private Rect? ResolveTournamentMainPanelBounds(float rootWidth, float rootHeight)
+    private bool TryGetRootSize(out float width, out float height)
     {
-        var tournamentRect = FindTournamentHostOrJoinRect();
-        if (tournamentRect != null && _panelObject != null)
+        width = 0f;
+        height = 0f;
+        if (_root == null)
+            return false;
+
+        var contentRect = _root.contentRect;
+        CacheRootSize(contentRect.width, contentRect.height);
+        if (!IsUsablePanelDimension(_rootWidth) || !IsUsablePanelDimension(_rootHeight))
         {
-            var hostRect = _panelObject.transform.parent as RectTransform;
-            if (hostRect != null)
-            {
-                var corners = new Vector3[4];
-                tournamentRect.GetWorldCorners(corners);
-                var bottomLeft = hostRect.InverseTransformPoint(corners[0]);
-                var topLeft = hostRect.InverseTransformPoint(corners[1]);
-                var topRight = hostRect.InverseTransformPoint(corners[2]);
-                var bottomRight = hostRect.InverseTransformPoint(corners[3]);
-
-                var localLeft = Mathf.Min(bottomLeft.x, topLeft.x, topRight.x, bottomRight.x);
-                var localRight = Mathf.Max(bottomLeft.x, topLeft.x, topRight.x, bottomRight.x);
-                var localTop = Mathf.Max(bottomLeft.y, topLeft.y, topRight.y, bottomRight.y);
-                var localBottom = Mathf.Min(bottomLeft.y, topLeft.y, topRight.y, bottomRight.y);
-
-                var width = Mathf.Abs(localRight - localLeft);
-                var height = Mathf.Abs(localTop - localBottom);
-                if (width >= MinPanelWidth * 0.75f && height >= MinPanelHeight * 0.60f)
-                {
-                    var left = rootWidth * 0.5f + localLeft;
-                    var top = rootHeight * 0.5f - localTop;
-                    var roomListWidth = Mathf.Min(RoomListPanelMaxWidth, width * RoomListPanelWidthScale);
-                    var bottom = Mathf.Max(
-                        top + MinPanelHeight,
-                        rootHeight - RoomListBottomMenuReservedHeight
-                    );
-                    return new Rect(left, top, roomListWidth, Mathf.Max(MinPanelHeight, bottom - top));
-                }
-            }
+            var layout = _root.layout;
+            CacheRootSize(layout.width, layout.height);
         }
+        if (!IsUsablePanelDimension(_rootWidth) || !IsUsablePanelDimension(_rootHeight))
+            CacheRootSize(_root.resolvedStyle.width, _root.resolvedStyle.height);
 
-        return null;
+        width = _rootWidth;
+        height = _rootHeight;
+        return IsUsablePanelDimension(width) && IsUsablePanelDimension(height);
     }
 
-    private static RectTransform? FindTournamentHostOrJoinRect()
+    private void CacheRootSize(float width, float height)
     {
-        RectTransform? best = null;
-        var bestScore = float.MinValue;
-        foreach (var rect in Resources.FindObjectsOfTypeAll<RectTransform>())
-        {
-            if (rect == null || !rect.gameObject.activeInHierarchy)
-                continue;
-            if (!string.Equals(rect.gameObject.name, "Section_HostOrJoin", StringComparison.Ordinal))
-                continue;
-
-            var score = rect.rect.width;
-            if (rect.GetComponentInParent<Canvas>() != null)
-                score += 100f;
-            if (rect.Find("Block_Join/Input_Code") != null)
-                score += 250f;
-            if (rect.Find("Text_Tournament") != null)
-                score += 250f;
-
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = rect;
-            }
-        }
-
-        return best;
+        if (IsUsablePanelDimension(width))
+            _rootWidth = width;
+        if (IsUsablePanelDimension(height))
+            _rootHeight = height;
     }
+
+    private static bool IsUsablePanelDimension(float value) =>
+        !float.IsNaN(value) && !float.IsInfinity(value) && value > 1f;
 
     private void ApplyPanelVisualBounds(float left, float top, float width, float height)
     {
@@ -2447,6 +3086,193 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _shell.style.top = _panelTop;
         _shell.style.width = _panelWidth;
         _shell.style.height = _panelHeight;
+        ApplyResponsiveLayout(width);
+    }
+
+    private void ApplyResponsiveLayout(float width)
+    {
+        var compact = width < CompactLayoutWidth;
+        var stacked = width < StackedLayoutWidth;
+
+        // The dialog follows every resize, even while the layout remains in the same mode.
+        if (_createRoomDialog != null)
+            _createRoomDialog.style.width = Mathf.Clamp(width - (compact ? 72f : 112f), 240f, CreateDialogMaxWidth);
+
+        if (_compactLayoutApplied == compact && _stackedLayoutApplied == stacked)
+            return;
+
+        _compactLayoutApplied = compact;
+        _stackedLayoutApplied = stacked;
+
+        if (_shell != null)
+        {
+            var horizontalPadding = compact ? 16f : 28f;
+            var verticalPadding = compact ? 16f : 24f;
+            _shell.style.paddingLeft = horizontalPadding;
+            _shell.style.paddingRight = horizontalPadding;
+            _shell.style.paddingTop = verticalPadding;
+            _shell.style.paddingBottom = verticalPadding;
+        }
+
+        if (_header != null)
+        {
+            _header.style.paddingLeft = compact ? 10f : 16f;
+            _header.style.paddingRight = compact ? 8f : 12f;
+        }
+        if (_headerTitle != null)
+            _headerTitle.style.fontSize = compact ? 23 : 28;
+        _headerSubtitle?.SetDisplay(!stacked);
+        if (_refreshButton != null)
+            _refreshButton.style.width = compact ? 132f : 168f;
+
+        if (_joinTools != null)
+            _joinTools.style.alignItems = stacked ? Align.Stretch : Align.Center;
+        if (_manualRoomCodeInput != null)
+        {
+            _manualRoomCodeInput.style.minWidth = stacked ? 0f : compact ? 160f : 220f;
+            _manualRoomCodeInput.style.flexBasis = stacked
+                ? Length.Percent(100f)
+                : StyleKeyword.Auto;
+        }
+        ApplyToolButtonLayout(_manualJoinButton, compact, 180f);
+        ApplyToolButtonLayout(_createRoomButton, compact, 190f);
+
+        if (_roomListFooter != null)
+            _roomListFooter.style.justifyContent = compact ? Justify.FlexStart : Justify.FlexEnd;
+        ApplyFooterButtonLayout(_joinSelectedButton, compact, 180f, false);
+        ApplyFooterButtonLayout(_chatToggleButton, compact, 180f, true);
+
+        if (_chatHeader != null)
+            _chatHeader.style.flexWrap = compact ? Wrap.Wrap : Wrap.NoWrap;
+        if (_chatRoomLabel != null)
+            _chatRoomLabel.style.flexBasis = stacked
+                ? Length.Percent(100f)
+                : StyleKeyword.Auto;
+        ApplyChatHeaderButtonLayout(_copyRoomIdButton, compact, stacked, 150f, false);
+        ApplyChatHeaderButtonLayout(_renameRoomButton, compact, stacked, 150f, true);
+        ApplyChatHeaderButtonLayout(_resetPanelPositionButton, compact, stacked, 150f, true);
+        ApplyChatHeaderButtonLayout(_leaveHeaderButton, compact, stacked, 170f, true);
+        ApplyChatHeaderButtonLayout(_disbandRoomButton, compact, stacked, 150f, true);
+
+        if (_voiceLinkRow != null)
+            _voiceLinkRow.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
+        if (_voiceLinkButton != null)
+            _voiceLinkButton.style.flexBasis = stacked ? Length.Percent(100f) : StyleKeyword.Auto;
+        ApplyChatHeaderButtonLayout(_editVoiceLinkButton, compact, stacked, 150f, true);
+
+        if (_chatBody != null)
+            _chatBody.style.flexDirection = stacked ? FlexDirection.Column : FlexDirection.Row;
+        if (_playerFrame != null)
+        {
+            _playerFrame.style.width = stacked ? Length.Percent(100f) : 200f;
+            _playerFrame.style.height = stacked ? 132f : StyleKeyword.Auto;
+            _playerFrame.style.marginLeft = stacked ? 0f : 12f;
+            _playerFrame.style.marginTop = stacked ? 10f : 0f;
+        }
+
+        if (_chatInputRow != null)
+        {
+            _chatInputRow.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
+            _chatInputRow.style.alignItems = Align.Stretch;
+        }
+        if (_chatInput != null)
+            _chatInput.style.flexBasis = stacked ? Length.Percent(100f) : StyleKeyword.Auto;
+        ApplyChatInputButtonLayout(_sendButton, stacked, 142f, false);
+        ApplyChatInputButtonLayout(_leaveChatButton, stacked, 142f, true);
+
+        if (_renameRoomRow != null)
+            _renameRoomRow.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
+        if (_renameRoomInput != null)
+            _renameRoomInput.style.flexBasis = stacked ? Length.Percent(100f) : StyleKeyword.Auto;
+        ApplyChatInputButtonLayout(_saveRoomNameButton, stacked, 132f, true);
+        if (stacked && _saveRoomNameButton != null)
+            _saveRoomNameButton.style.marginLeft = 0f;
+        ApplyChatInputButtonLayout(_cancelRoomNameButton, stacked, 110f, true);
+
+        if (_voiceLinkEditorRow != null)
+            _voiceLinkEditorRow.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
+        if (_voiceLinkInput != null)
+            _voiceLinkInput.style.flexBasis = stacked ? Length.Percent(100f) : StyleKeyword.Auto;
+        ApplyChatInputButtonLayout(_saveVoiceLinkButton, stacked, 132f, true);
+        if (stacked && _saveVoiceLinkButton != null)
+            _saveVoiceLinkButton.style.marginLeft = 0f;
+        ApplyChatInputButtonLayout(_cancelVoiceLinkButton, stacked, 110f, true);
+
+        ApplyDialogRowLayout(_createRoomOptions, stacked);
+        ApplyDialogRowLayout(_createRoomButtons, stacked);
+
+        foreach (var roomRow in _roomRows)
+            ApplyRoomRowLayout(roomRow.Root, stacked);
+    }
+
+    private static void ApplyToolButtonLayout(Button? button, bool compact, float normalWidth)
+    {
+        if (button == null)
+            return;
+        button.style.width = compact ? StyleKeyword.Auto : normalWidth;
+        button.style.minWidth = compact ? 132f : 0f;
+        button.style.flexGrow = compact ? 1f : 0f;
+    }
+
+    private static void ApplyFooterButtonLayout(Button? button, bool compact, float normalWidth, bool hasGap)
+    {
+        if (button == null)
+            return;
+        button.style.width = compact ? StyleKeyword.Auto : normalWidth;
+        button.style.flexGrow = compact ? 1f : 0f;
+        button.style.marginLeft = hasGap ? 10f : 0f;
+    }
+
+    private static void ApplyChatHeaderButtonLayout(
+        Button? button,
+        bool compact,
+        bool stacked,
+        float normalWidth,
+        bool hasGap
+    )
+    {
+        if (button == null)
+            return;
+        button.style.width = stacked ? StyleKeyword.Auto : compact ? normalWidth - 24f : normalWidth;
+        button.style.flexGrow = stacked ? 1f : 0f;
+        button.style.marginLeft = hasGap ? 8f : 0f;
+        button.style.marginTop = stacked ? 8f : 0f;
+    }
+
+    private static void ApplyChatInputButtonLayout(Button? button, bool stacked, float normalWidth, bool hasGap)
+    {
+        if (button == null)
+            return;
+        button.style.width = stacked ? StyleKeyword.Auto : normalWidth;
+        button.style.flexGrow = stacked ? 1f : 0f;
+        button.style.marginLeft = hasGap ? 10f : 0f;
+        button.style.marginTop = stacked ? 8f : 0f;
+    }
+
+    private static void ApplyDialogRowLayout(VisualElement? row, bool stacked)
+    {
+        if (row == null)
+            return;
+        row.style.flexDirection = stacked ? FlexDirection.Column : FlexDirection.Row;
+        for (var i = 0; i < row.childCount; i++)
+        {
+            var child = row[i];
+            child.style.marginLeft = 0f;
+            child.style.marginTop = stacked && i > 0 ? 8f : 0f;
+            if (!stacked && i > 0)
+                child.style.marginLeft = 10f;
+        }
+    }
+
+    private static void ApplyRoomRowLayout(VisualElement row, bool stacked)
+    {
+        row.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
+        var join = row.Q<Button>("RoomJoinButton");
+        if (join == null)
+            return;
+        join.style.width = stacked ? Length.Percent(100f) : 140f;
+        join.style.marginLeft = stacked ? 17f : 12f;
+        join.style.marginTop = stacked ? 8f : 0f;
     }
 
     private static Button CreateButton(string text, Action onClick, Color background)
@@ -2482,15 +3308,19 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         var field = new TextField();
         field.focusable = true;
         field.pickingMode = PickingMode.Position;
+        field.style.height = TextFieldHeight;
         field.style.minHeight = TextFieldHeight;
         field.style.fontSize = 16;
         field.style.color = BodyText;
-        field.style.backgroundColor = Rgba(0.07f, 0.09f, 0.12f, 0.98f);
+        field.style.backgroundColor = InputBackground;
         field.style.unityFontStyleAndWeight = FontStyle.Normal;
+        field.style.unityTextAlign = TextAnchor.MiddleLeft;
         field.style.marginLeft = 0f;
         field.style.marginRight = 0f;
         field.style.marginTop = 0f;
         field.style.marginBottom = 0f;
+        field.style.paddingTop = 0f;
+        field.style.paddingBottom = 0f;
         field.tooltip = placeholder;
         field.label = string.Empty;
         ApplyBorder(field, Rgba(0.50f, 0.42f, 0.30f, 0.42f));
@@ -2498,8 +3328,65 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         var font = ResolveUiFont();
         if (font != null)
             field.style.unityFont = font;
-        field.RegisterCallback<AttachToPanelEvent>(_ => StyleTextFieldInternals(field));
+        field.RegisterCallback<AttachToPanelEvent>(_ =>
+        {
+            StyleTextFieldInternals(field);
+            field.schedule.Execute(() => StyleTextFieldInternals(field)).StartingIn(0);
+        });
         return field;
+    }
+
+    private static void EnableFocusClearedHint(TextField field, string text)
+    {
+        var hint = new FocusClearedInputHint(text);
+        field.userData = hint;
+        field.RegisterCallback<FocusInEvent>(_ =>
+        {
+            if (!hint.IsShowing)
+                return;
+
+            hint.IsShowing = false;
+            field.SetValueWithoutNotify(string.Empty);
+            ApplyTextFieldTextColor(field, BodyText);
+        });
+        field.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            if (string.IsNullOrWhiteSpace(field.value))
+                ShowTextFieldHint(field, hint);
+        });
+        ShowTextFieldHint(field, hint);
+    }
+
+    private static void SetTextFieldValueOrHint(TextField? field, string? value)
+    {
+        if (field == null)
+            return;
+
+        var normalized = value?.Trim() ?? string.Empty;
+        if (normalized.Length == 0 && field.userData is FocusClearedInputHint hint)
+        {
+            ShowTextFieldHint(field, hint);
+            return;
+        }
+
+        if (field.userData is FocusClearedInputHint existingHint)
+            existingHint.IsShowing = false;
+        field.SetValueWithoutNotify(normalized);
+        ApplyTextFieldTextColor(field, BodyText);
+    }
+
+    private static string? ReadTextFieldValue(TextField? field)
+    {
+        if (field == null || field.userData is FocusClearedInputHint { IsShowing: true })
+            return null;
+        return field.value?.Trim();
+    }
+
+    private static void ShowTextFieldHint(TextField field, FocusClearedInputHint hint)
+    {
+        hint.IsShowing = true;
+        field.SetValueWithoutNotify(hint.Text);
+        ApplyTextFieldTextColor(field, MutedText);
     }
 
     private static Label LabelText(string text, int size, Color color, FontStyle style = FontStyle.Normal)
@@ -2605,18 +3492,64 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private static void StyleTextFieldInternals(TextField field)
     {
-        field.style.color = BodyText;
-        foreach (var textInput in field.Query<VisualElement>(className: "unity-text-input").ToList())
+        var textColor = field.userData is FocusClearedInputHint { IsShowing: true }
+            ? MutedText
+            : BodyText;
+        field.style.color = textColor;
+        field.style.unityTextAlign = TextAnchor.MiddleLeft;
+        var font = ResolveUiFont();
+        foreach (var className in new[]
+                 {
+                     "unity-text-input",
+                     "unity-base-text-field__input",
+                     "unity-text-field__input",
+                 })
         {
-            textInput.style.color = BodyText;
-            textInput.style.backgroundColor = Rgba(0.07f, 0.09f, 0.12f, 0.98f);
-            textInput.style.fontSize = 16;
-            textInput.style.minHeight = TextFieldHeight - 4f;
-            textInput.style.unityTextAlign = TextAnchor.MiddleLeft;
-            var font = ResolveUiFont();
-            if (font != null)
-                textInput.style.unityFont = font;
+            foreach (var textInput in field.Query<VisualElement>(className: className).ToList())
+            {
+                textInput.style.color = textColor;
+                textInput.style.backgroundColor = InputBackground;
+                textInput.style.fontSize = 16;
+                textInput.style.height = Length.Percent(100f);
+                textInput.style.minHeight = TextFieldHeight - 4f;
+                textInput.style.marginTop = 0f;
+                textInput.style.marginBottom = 0f;
+                textInput.style.paddingLeft = 12f;
+                textInput.style.paddingRight = 12f;
+                textInput.style.paddingTop = 0f;
+                textInput.style.paddingBottom = 0f;
+                textInput.style.flexDirection = FlexDirection.Column;
+                textInput.style.justifyContent = Justify.Center;
+                textInput.style.alignItems = Align.Stretch;
+                textInput.style.unityTextAlign = TextAnchor.MiddleLeft;
+                if (font != null)
+                    textInput.style.unityFont = font;
+            }
         }
+
+        foreach (var textElement in field.Query<TextElement>().ToList())
+        {
+            textElement.style.color = textColor;
+            textElement.style.height = Length.Percent(100f);
+            textElement.style.minHeight = TextFieldHeight - 4f;
+            textElement.style.flexGrow = 1f;
+            textElement.style.unityTextAlign = TextAnchor.MiddleLeft;
+            textElement.style.marginTop = 0f;
+            textElement.style.marginBottom = 0f;
+            textElement.style.paddingLeft = 0f;
+            textElement.style.paddingRight = 0f;
+            textElement.style.paddingTop = 0f;
+            textElement.style.paddingBottom = 0f;
+            if (font != null)
+                textElement.style.unityFont = font;
+        }
+    }
+
+    private static void ApplyTextFieldTextColor(TextField field, Color color)
+    {
+        field.style.color = color;
+        foreach (var textElement in field.Query<TextElement>().ToList())
+            textElement.style.color = color;
     }
 
     private static Font? ResolveUiFont()
@@ -2679,6 +3612,17 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private static Color Rgba(float r, float g, float b, float a) => new(r, g, b, a);
 
+    private sealed class FocusClearedInputHint
+    {
+        internal FocusClearedInputHint(string text)
+        {
+            Text = text;
+        }
+
+        internal string Text { get; }
+        internal bool IsShowing { get; set; }
+    }
+
     private sealed class PendingRoomOpen
     {
         internal PendingRoomOpen(RoomEntry room, bool isHost, int attemptId)
@@ -2723,7 +3667,8 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             int currentPlayers,
             int maxPlayers,
             bool limitPlayers = false,
-            bool autoStartOnFull = false)
+            bool autoStartOnFull = false,
+            string voiceLink = "")
         {
             Id = id;
             Name = name;
@@ -2733,16 +3678,26 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             MaxPlayers = maxPlayers;
             LimitPlayers = limitPlayers;
             AutoStartOnFull = autoStartOnFull;
+            VoiceLink = voiceLink;
         }
 
         internal string Id { get; }
-        internal string Name { get; }
+        internal string Name { get; private set; }
         internal string HostName { get; }
         internal string HostUserId { get; }
         internal int CurrentPlayers { get; }
         internal int MaxPlayers { get; }
         internal bool LimitPlayers { get; }
         internal bool AutoStartOnFull { get; }
+        internal string VoiceLink { get; private set; }
+
+        internal void Rename(string name)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+                Name = name.Trim();
+        }
+
+        internal void SetVoiceLink(string voiceLink) => VoiceLink = voiceLink.Trim();
     }
 
     private readonly struct PlayerEntry

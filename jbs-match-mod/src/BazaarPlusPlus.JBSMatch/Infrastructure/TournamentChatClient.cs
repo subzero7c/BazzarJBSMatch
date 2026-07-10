@@ -24,11 +24,22 @@ namespace BazaarPlusPlus.JBSMatch.Infrastructure;
 /// </summary>
 internal sealed class TournamentChatClient : IDisposable
 {
+    private const string LogCategory = "TournamentChatClient";
+    private const int MaxPendingMessages = 256;
+    private const int MaxIncomingMessageBytes = 64 * 1024;
+    private static readonly TimeSpan DefaultHttpTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
+
     private readonly ConcurrentQueue<ChatMessage> _incoming = new();
+    private readonly HttpClient _httpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
     private ClientWebSocket? _ws;
     private CancellationTokenSource? _cts;
+    private Task? _receiveTask;
     private string _roomCode = "";
     private string _playerName = "";
+    private int _incomingCount;
+    private int _disposed;
 
     internal bool IsConnected => _ws?.State == WebSocketState.Open;
     internal string CurrentUserId { get; private set; } = "";
@@ -43,12 +54,14 @@ internal sealed class TournamentChatClient : IDisposable
         int maxPlayers = 30,
         bool autoStartOnFull = false)
     {
+        ThrowIfDisposed();
         if (!string.IsNullOrWhiteSpace(_roomCode) && !string.IsNullOrWhiteSpace(CurrentUserId))
             await LeaveRoomAsync(wsBaseUrl).ConfigureAwait(false);
         else
             await DisconnectAsync().ConfigureAwait(false);
 
-        _cts = new CancellationTokenSource();
+        var connectionCts = new CancellationTokenSource();
+        _cts = connectionCts;
         _roomCode = roomCode;
         _playerName = playerName;
         CurrentUserId = "";
@@ -63,28 +76,21 @@ internal sealed class TournamentChatClient : IDisposable
             $"{{\"code\":{JbsJson.Quote(roomCode)},\"name\":{JbsJson.Quote(playerName)},\"roomName\":{JbsJson.Quote(roomName)},\"limitPlayers\":{JsonBool(limitPlayers)},\"maxPlayers\":{maxPlayers},\"autoStartOnFull\":{JsonBool(autoStartOnFull)}}}";
 
         string chatUrl;
-        using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+        try
         {
-            HttpResponseMessage resp;
-            try
-            {
-                resp = await http.PostAsync(
-                    $"{httpBase}/match/join",
-                    new StringContent(joinJson, Encoding.UTF8, "application/json"),
-                    _cts.Token).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.connect_failed", ex.Message)));
-                return false;
-            }
-
+            using var resp = await PostJsonAsync(
+                $"{httpBase}/match/join",
+                joinJson,
+                DefaultHttpTimeout,
+                connectionCts.Token
+            ).ConfigureAwait(false);
             var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-
             if (!resp.IsSuccessStatusCode)
             {
                 var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
-                _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.join_failed", errMsg)));
+                JbsLog.Warn(LogCategory, $"Join rejected for room {roomCode}: {errMsg}");
+                EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.join_failed", errMsg)));
+                ReleaseFailedConnection(connectionCts, null);
                 return false;
             }
 
@@ -93,16 +99,49 @@ internal sealed class TournamentChatClient : IDisposable
             IsCurrentPlayerHost = ParseJoinIsHost(body);
             if (string.IsNullOrEmpty(chatUrl))
             {
-                _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.no_chat_url")));
+                JbsLog.Error(LogCategory, $"Join response for room {roomCode} omitted chatUrl");
+                EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.no_chat_url")));
+                ReleaseFailedConnection(connectionCts, null);
                 return false;
             }
         }
+        catch (OperationCanceledException) when (connectionCts.IsCancellationRequested)
+        {
+            JbsLog.Debug(LogCategory, $"Join canceled for room {roomCode}");
+            ReleaseFailedConnection(connectionCts, null);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Join request failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.connect_failed", ex.Message)));
+            ReleaseFailedConnection(connectionCts, null);
+            return false;
+        }
 
         // Step 2: Connect WebSocket (userId and name are embedded in chatUrl query string)
-        _ws = new ClientWebSocket();
-        await _ws.ConnectAsync(new Uri(chatUrl), _cts.Token).ConfigureAwait(false);
-        _ = Task.Run(() => ReceiveLoop(_cts.Token));
-        return true;
+        var socket = new ClientWebSocket();
+        _ws = socket;
+        try
+        {
+            await socket.ConnectAsync(new Uri(chatUrl), connectionCts.Token).ConfigureAwait(false);
+            _receiveTask = ReceiveLoop(socket, connectionCts.Token, roomCode);
+            JbsLog.Info(LogCategory, $"Connected to room {roomCode}");
+            return true;
+        }
+        catch (OperationCanceledException) when (connectionCts.IsCancellationRequested)
+        {
+            JbsLog.Debug(LogCategory, $"WebSocket connect canceled for room {roomCode}");
+            ReleaseFailedConnection(connectionCts, socket);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"WebSocket connect failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.connect_failed", ex.Message)));
+            ReleaseFailedConnection(connectionCts, socket);
+            return false;
+        }
     }
 
     private static string JsonBool(bool value) => value ? "true" : "false";
@@ -112,30 +151,109 @@ internal sealed class TournamentChatClient : IDisposable
         if (string.IsNullOrWhiteSpace(_roomCode) || string.IsNullOrWhiteSpace(CurrentUserId))
             return false;
 
+        var roomCode = _roomCode;
+        var userId = CurrentUserId;
+        var playerName = _playerName;
         var httpBase = wsBaseUrl.TrimEnd('/')
             .Replace("wss://", "https://")
             .Replace("ws://",  "http://");
         var json =
-            $"{{\"code\":{JbsJson.Quote(_roomCode)},\"userId\":{JbsJson.Quote(CurrentUserId)},\"name\":{JbsJson.Quote(_playerName)}}}";
+            $"{{\"code\":{JbsJson.Quote(roomCode)},\"userId\":{JbsJson.Quote(userId)},\"name\":{JbsJson.Quote(playerName)}}}";
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         try
         {
-            var resp = await http.PostAsync(
+            using var resp = await PostJsonAsync(
                 $"{httpBase}/match/disband",
-                new StringContent(json, Encoding.UTF8, "application/json")
+                json,
+                DefaultHttpTimeout
             ).ConfigureAwait(false);
             var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (resp.IsSuccessStatusCode)
                 return true;
 
             var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
-            _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.disband_failed", errMsg)));
+            JbsLog.Warn(LogCategory, $"Disband rejected for room {roomCode}: {errMsg}");
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.disband_failed", errMsg)));
             return false;
         }
         catch (Exception ex)
         {
-            _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.disband_failed", ex.Message)));
+            JbsLog.Error(LogCategory, $"Disband request failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.disband_failed", ex.Message)));
+            return false;
+        }
+    }
+
+    internal async Task<bool> RenameRoomAsync(string wsBaseUrl, string roomName)
+    {
+        if (string.IsNullOrWhiteSpace(_roomCode) || string.IsNullOrWhiteSpace(CurrentUserId))
+            return false;
+
+        var roomCode = _roomCode;
+        var userId = CurrentUserId;
+        var httpBase = wsBaseUrl.TrimEnd('/')
+            .Replace("wss://", "https://")
+            .Replace("ws://", "http://");
+        var json =
+            $"{{\"code\":{JbsJson.Quote(roomCode)},\"userId\":{JbsJson.Quote(userId)},\"roomName\":{JbsJson.Quote(roomName)}}}";
+
+        try
+        {
+            using var resp = await PostJsonAsync(
+                $"{httpBase}/match/rename",
+                json,
+                DefaultHttpTimeout
+            ).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+                return true;
+
+            var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
+            JbsLog.Warn(LogCategory, $"Rename rejected for room {roomCode}: {errMsg}");
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.rename_failed", errMsg)));
+            return false;
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Rename request failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.rename_failed", ex.Message)));
+            return false;
+        }
+    }
+
+    internal async Task<bool> UpdateVoiceLinkAsync(string wsBaseUrl, string voiceLink)
+    {
+        if (string.IsNullOrWhiteSpace(_roomCode) || string.IsNullOrWhiteSpace(CurrentUserId))
+            return false;
+
+        var roomCode = _roomCode;
+        var userId = CurrentUserId;
+        var httpBase = wsBaseUrl.TrimEnd('/')
+            .Replace("wss://", "https://")
+            .Replace("ws://", "http://");
+        var json =
+            $"{{\"code\":{JbsJson.Quote(roomCode)},\"userId\":{JbsJson.Quote(userId)},\"voiceLink\":{JbsJson.Quote(voiceLink)}}}";
+
+        try
+        {
+            using var resp = await PostJsonAsync(
+                $"{httpBase}/match/voice-link",
+                json,
+                DefaultHttpTimeout
+            ).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+                return true;
+
+            var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
+            JbsLog.Warn(LogCategory, $"Voice link update rejected for room {roomCode}: {errMsg}");
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.voice_link_update_failed", errMsg)));
+            return false;
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Voice link update failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.voice_link_update_failed", ex.Message)));
             return false;
         }
     }
@@ -157,29 +275,29 @@ internal sealed class TournamentChatClient : IDisposable
             $"{{\"code\":{JbsJson.Quote(roomCode)},\"userId\":{JbsJson.Quote(userId)}}}";
 
         var ok = false;
-        using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
+        try
         {
-            try
+            using var resp = await PostJsonAsync(
+                $"{httpBase}/match/leave",
+                json,
+                DefaultHttpTimeout
+            ).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
             {
-                var resp = await http.PostAsync(
-                    $"{httpBase}/match/leave",
-                    new StringContent(json, Encoding.UTF8, "application/json")
-                ).ConfigureAwait(false);
-                if (resp.IsSuccessStatusCode)
-                {
-                    ok = true;
-                }
-                else
-                {
-                    var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
-                    _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.leave_failed", errMsg)));
-                }
+                ok = true;
             }
-            catch (Exception ex)
+            else
             {
-                _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.leave_failed", ex.Message)));
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var errMsg = ParseErrorMessage(body) ?? $"HTTP {(int)resp.StatusCode}";
+                JbsLog.Warn(LogCategory, $"Leave rejected for room {roomCode}: {errMsg}");
+                EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.leave_failed", errMsg)));
             }
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Leave request failed for room {roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.leave_failed", ex.Message)));
         }
 
         await DisconnectAsync().ConfigureAwait(false);
@@ -188,79 +306,72 @@ internal sealed class TournamentChatClient : IDisposable
 
     internal void SendChatMessage(string text)
     {
-        if (_ws?.State != WebSocketState.Open) return;
+        if (_ws?.State != WebSocketState.Open)
+            return;
         var json = $"{{\"type\":\"chat\",\"text\":{JbsJson.Quote(text)}}}";
-        _ = SendRawAsync(json).ContinueWith(t =>
-        {
-            if (t.IsFaulted)
-                _incoming.Enqueue(ChatMessage.System(
-                    JbsLocalization.Get("tournament.error.send_failed", t.Exception?.InnerException?.Message ?? "")));
-        });
+        _ = SendChatMessageAsync(json);
     }
 
-    internal void ReportRoomCount(string wsBaseUrl, int playerCount)
+    private async Task SendChatMessageAsync(string json)
     {
-        if (string.IsNullOrWhiteSpace(_roomCode))
-            return;
-
-        if (playerCount < 0)
-            return;
-
-        _ = ReportRoomCountAsync(wsBaseUrl, playerCount);
-    }
-
-    private async Task ReportRoomCountAsync(string wsBaseUrl, int playerCount)
-    {
-        var httpBase = wsBaseUrl.TrimEnd('/')
-            .Replace("wss://", "https://")
-            .Replace("ws://", "http://");
-        var json =
-            $"{{\"code\":{JbsJson.Quote(_roomCode)},\"userId\":{JbsJson.Quote(CurrentUserId)},\"count\":{playerCount}}}";
-
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            await http.PostAsync(
-                $"{httpBase}/match/report-count",
-                new StringContent(json, Encoding.UTF8, "application/json")
-            ).ConfigureAwait(false);
+            await SendRawAsync(json).ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // Best-effort: chat state is still authoritative locally.
+            JbsLog.Debug(LogCategory, "Chat send canceled because the connection is closing");
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Error(LogCategory, $"Chat send failed for room {_roomCode}", ex);
+            EnqueueIncoming(ChatMessage.System(
+                JbsLocalization.Get("tournament.error.send_failed", ex.Message)));
         }
     }
 
-    internal bool TryDequeue(out ChatMessage message) => _incoming.TryDequeue(out message);
+    internal bool TryDequeue(out ChatMessage message)
+    {
+        if (!_incoming.TryDequeue(out message))
+            return false;
+        Interlocked.Decrement(ref _incomingCount);
+        return true;
+    }
 
     // ---- Private ----
 
-    private async Task ReceiveLoop(CancellationToken ct)
+    private async Task ReceiveLoop(ClientWebSocket socket, CancellationToken ct, string roomCode)
     {
         var buffer = new byte[8192];
         try
         {
-            while (_ws != null && _ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
                 using var message = new MemoryStream();
                 WebSocketReceiveResult result;
                 do
                 {
-                    result = await _ws.ReceiveAsync(new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
+                    result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
-                        _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.chat.disconnected")));
+                        if (!ct.IsCancellationRequested)
+                            EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.chat.disconnected")));
                         return;
                     }
 
                     if (result.Count > 0)
+                    {
+                        if (message.Length + result.Count > MaxIncomingMessageBytes)
+                            throw new InvalidDataException($"Incoming WebSocket message exceeded {MaxIncomingMessageBytes} bytes.");
                         message.Write(buffer, 0, result.Count);
+                    }
                 }
                 while (!result.EndOfMessage && !ct.IsCancellationRequested);
 
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.chat.disconnected")));
+                    if (!ct.IsCancellationRequested)
+                        EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.chat.disconnected")));
                     break;
                 }
 
@@ -268,19 +379,99 @@ internal sealed class TournamentChatClient : IDisposable
                 EnqueueParsedMessages(json);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            JbsLog.Debug(LogCategory, $"Receive loop canceled for room {roomCode}");
+        }
         catch (Exception ex)
         {
-            _incoming.Enqueue(ChatMessage.System(JbsLocalization.Get("tournament.error.connection_error", ex.Message)));
+            JbsLog.Error(LogCategory, $"WebSocket receive failed for room {roomCode}", ex);
+            if (!ct.IsCancellationRequested)
+                EnqueueIncoming(ChatMessage.System(JbsLocalization.Get("tournament.error.connection_error", ex.Message)));
         }
     }
 
     private async Task SendRawAsync(string json)
     {
-        if (_ws?.State != WebSocketState.Open || _cts == null) return;
-        var bytes = Encoding.UTF8.GetBytes(json);
-        await _ws.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts.Token)
-                 .ConfigureAwait(false);
+        var socket = _ws;
+        var cts = _cts;
+        if (socket?.State != WebSocketState.Open || cts == null)
+            throw new InvalidOperationException("Chat connection is not open.");
+
+        await _sendGate.WaitAsync(cts.Token).ConfigureAwait(false);
+        try
+        {
+            if (!ReferenceEquals(socket, _ws) || socket.State != WebSocketState.Open)
+                throw new InvalidOperationException("Chat connection changed before send.");
+            var bytes = Encoding.UTF8.GetBytes(json);
+            await socket.SendAsync(
+                new ArraySegment<byte>(bytes),
+                WebSocketMessageType.Text,
+                true,
+                cts.Token
+            ).ConfigureAwait(false);
+        }
+        finally
+        {
+            _sendGate.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> PostJsonAsync(
+        string url,
+        string json,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        return await _httpClient.PostAsync(url, content, timeoutCts.Token).ConfigureAwait(false);
+    }
+
+    private void EnqueueIncoming(ChatMessage message)
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+            return;
+
+        _incoming.Enqueue(message);
+        var count = Interlocked.Increment(ref _incomingCount);
+        while (count > MaxPendingMessages && _incoming.TryDequeue(out _))
+            count = Interlocked.Decrement(ref _incomingCount);
+    }
+
+    private void ReleaseFailedConnection(CancellationTokenSource cts, ClientWebSocket? socket)
+    {
+        if (ReferenceEquals(_cts, cts))
+        {
+            _cts = null;
+            _ws = null;
+            _receiveTask = null;
+            CurrentUserId = "";
+            IsCurrentPlayerHost = false;
+        }
+
+        try
+        {
+            cts.Cancel();
+            socket?.Abort();
+            socket?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"Failed to release a failed connection: {ex.Message}");
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+            throw new ObjectDisposedException(nameof(TournamentChatClient));
     }
 
     private static string ParseJoinChatUrl(string json)
@@ -319,7 +510,7 @@ internal sealed class TournamentChatClient : IDisposable
     {
         if (!JbsJson.TryParseObject(json, out var obj))
         {
-            _incoming.Enqueue(ChatMessage.System(json));
+            EnqueueIncoming(ChatMessage.System(json));
             return;
         }
 
@@ -331,12 +522,12 @@ internal sealed class TournamentChatClient : IDisposable
             {
                 foreach (var item in messages)
                     if (item is System.Collections.Generic.Dictionary<string, object?> messageObj)
-                        _incoming.Enqueue(ParseMessageObject(messageObj));
+                        EnqueueIncoming(ParseMessageObject(messageObj));
             }
             return;
         }
 
-        _incoming.Enqueue(ParseMessageObject(obj));
+        EnqueueIncoming(ParseMessageObject(obj));
     }
 
     private ChatMessage ParseMessageObject(System.Collections.Generic.Dictionary<string, object?> obj)
@@ -352,6 +543,8 @@ internal sealed class TournamentChatClient : IDisposable
             case "welcome":
             {
                 var roomCode = JbsJson.String(obj, "roomCode") ?? _roomCode;
+                var roomName = JbsJson.String(obj, "roomName");
+                var voiceLink = JbsJson.String(obj, "voiceLink") ?? string.Empty;
                 if (obj.TryGetValue("isHost", out var isHostValue) && isHostValue is bool isHost)
                     IsCurrentPlayerHost = isHost;
                 return ChatMessage.Welcome(
@@ -360,7 +553,10 @@ internal sealed class TournamentChatClient : IDisposable
                     count,
                     max,
                     ParsePlayers(obj),
-                    JbsLocalization.Get("tournament.chat.connected", roomCode, Math.Max(count, 0), Math.Max(max, 0)));
+                    JbsLocalization.Get("tournament.chat.connected", roomCode, Math.Max(count, 0), Math.Max(max, 0)),
+                    roomName,
+                    roomCode,
+                    voiceLink);
             }
             case "join":
             {
@@ -388,6 +584,25 @@ internal sealed class TournamentChatClient : IDisposable
                 var message = JbsJson.String(obj, "message")
                     ?? JbsLocalization.Get("tournament.chat.room_disbanded");
                 return ChatMessage.RoomDisbanded(message);
+            }
+            case "rename":
+            {
+                var roomName = JbsJson.String(obj, "roomName") ?? string.Empty;
+                var oldRoomName = JbsJson.String(obj, "oldRoomName") ?? string.Empty;
+                var roomCode = JbsJson.String(obj, "roomCode") ?? _roomCode;
+                return ChatMessage.RoomRenamed(
+                    roomCode,
+                    roomName,
+                    JbsLocalization.Get("tournament.chat.room_renamed", oldRoomName, roomName));
+            }
+            case "voice_link":
+            {
+                var voiceLink = JbsJson.String(obj, "voiceLink") ?? string.Empty;
+                var roomCode = JbsJson.String(obj, "roomCode") ?? _roomCode;
+                var displayText = string.IsNullOrEmpty(voiceLink)
+                    ? JbsLocalization.Get("tournament.chat.voice_link_cleared")
+                    : JbsLocalization.Get("tournament.chat.voice_link_updated");
+                return ChatMessage.VoiceLinkUpdated(roomCode, voiceLink, displayText);
             }
             default:
                 return ChatMessage.System(type);
@@ -418,29 +633,135 @@ internal sealed class TournamentChatClient : IDisposable
 
     internal async Task DisconnectAsync()
     {
-        _cts?.Cancel();
-        if (_ws?.State == WebSocketState.Open)
+        var socket = _ws;
+        var cts = _cts;
+        var receiveTask = _receiveTask;
+        var roomCode = _roomCode;
+
+        _ws = null;
+        _cts = null;
+        _receiveTask = null;
+        _roomCode = "";
+        _playerName = "";
+        CurrentUserId = "";
+        IsCurrentPlayerHost = false;
+
+        if (socket == null && cts == null)
+            return;
+
+        cts?.Cancel();
+        if (socket != null)
+        {
+            using var closeCts = new CancellationTokenSource(CloseTimeout);
+            var sendGateTaken = false;
+            try
+            {
+                await _sendGate.WaitAsync(closeCts.Token).ConfigureAwait(false);
+                sendGateTaken = true;
+                if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                {
+                    await socket.CloseAsync(
+                        WebSocketCloseStatus.NormalClosure,
+                        "leaving",
+                        closeCts.Token
+                    ).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                JbsLog.Warn(LogCategory, $"Timed out closing WebSocket for room {roomCode}");
+                socket.Abort();
+            }
+            catch (Exception ex)
+            {
+                JbsLog.Warn(LogCategory, $"WebSocket close failed for room {roomCode}: {ex.Message}");
+                socket.Abort();
+            }
+            finally
+            {
+                if (sendGateTaken)
+                    _sendGate.Release();
+            }
+        }
+
+        if (receiveTask != null)
         {
             try
             {
-                await _ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "leaving",
-                    CancellationToken.None).ConfigureAwait(false);
+                var completed = await Task.WhenAny(
+                    receiveTask,
+                    Task.Delay(CloseTimeout)
+                ).ConfigureAwait(false);
+                if (!ReferenceEquals(completed, receiveTask))
+                {
+                    JbsLog.Warn(LogCategory, $"Receive loop did not stop in time for room {roomCode}");
+                    socket?.Abort();
+                }
+                else
+                {
+                    await receiveTask.ConfigureAwait(false);
+                }
             }
-            catch { /* best-effort */ }
+            catch (Exception ex)
+            {
+                JbsLog.Warn(LogCategory, $"Receive loop shutdown failed for room {roomCode}: {ex.Message}");
+            }
         }
-        _ws?.Dispose();
-        _ws = null;
-        _cts?.Dispose();
-        _cts = null;
-        CurrentUserId = "";
-        IsCurrentPlayerHost = false;
+
+        socket?.Dispose();
+        cts?.Dispose();
+        JbsLog.Info(LogCategory, $"Disconnected from room {roomCode}");
     }
 
     public void Dispose()
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _ws?.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        var socket = _ws;
+        var cts = _cts;
+        _ws = null;
+        _cts = null;
+        _receiveTask = null;
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"Cancellation during dispose failed: {ex.Message}");
+        }
+        try
+        {
+            socket?.Abort();
+            socket?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"WebSocket dispose failed: {ex.Message}");
+        }
+        try
+        {
+            cts?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"Cancellation source dispose failed: {ex.Message}");
+        }
+        finally
+        {
+            try
+            {
+                _httpClient.Dispose();
+            }
+            catch (Exception ex)
+            {
+                JbsLog.Warn(LogCategory, $"HTTP client dispose failed: {ex.Message}");
+            }
+        }
+
+        while (_incoming.TryDequeue(out _)) { }
+        Interlocked.Exchange(ref _incomingCount, 0);
     }
 }
 
@@ -458,7 +779,7 @@ internal readonly struct ChatPlayer
 
 internal readonly struct ChatMessage
 {
-    private ChatMessage(string? fromUserId, string from, string text, bool isSystem, string? eventPlayerId, string? eventPlayerName, bool isJoin, int playerCount, int maxPlayers, bool isRoomDisbanded, IReadOnlyList<ChatPlayer>? players = null)
+    private ChatMessage(string? fromUserId, string from, string text, bool isSystem, string? eventPlayerId, string? eventPlayerName, bool isJoin, int playerCount, int maxPlayers, bool isRoomDisbanded, IReadOnlyList<ChatPlayer>? players = null, string? roomName = null, bool isRoomRenamed = false, string? roomCode = null, string? voiceLink = null, bool isVoiceLinkUpdated = false)
     {
         FromUserId = fromUserId;
         From = from;
@@ -471,13 +792,18 @@ internal readonly struct ChatMessage
         MaxPlayers = maxPlayers;
         IsRoomDisbanded = isRoomDisbanded;
         Players = players ?? Array.Empty<ChatPlayer>();
+        RoomName = roomName;
+        IsRoomRenamed = isRoomRenamed;
+        RoomCode = roomCode;
+        VoiceLink = voiceLink;
+        IsVoiceLinkUpdated = isVoiceLinkUpdated;
     }
 
     internal static ChatMessage System(string text) =>
         new(null, "", text, true, null, null, false, -1, -1, false);
 
-    internal static ChatMessage Welcome(string? userId, string playerName, int count, int max, IReadOnlyList<ChatPlayer> players, string displayText) =>
-        new(null, "", displayText, true, userId, playerName, true, count, max, false, players);
+    internal static ChatMessage Welcome(string? userId, string playerName, int count, int max, IReadOnlyList<ChatPlayer> players, string displayText, string? roomName, string roomCode, string voiceLink) =>
+        new(null, "", displayText, true, userId, playerName, true, count, max, false, players, roomName, false, roomCode, voiceLink);
 
     internal static ChatMessage Join(string? userId, string playerName, int count, string displayText) =>
         new(null, "", displayText, true, userId, playerName, true, count, -1, false);
@@ -490,6 +816,12 @@ internal readonly struct ChatMessage
 
     internal static ChatMessage RoomDisbanded(string displayText) =>
         new(null, "", displayText, true, null, null, false, -1, -1, true);
+
+    internal static ChatMessage RoomRenamed(string roomCode, string roomName, string displayText) =>
+        new(null, "", displayText, true, null, null, false, -1, -1, false, null, roomName, true, roomCode);
+
+    internal static ChatMessage VoiceLinkUpdated(string roomCode, string voiceLink, string displayText) =>
+        new(null, "", displayText, true, null, null, false, -1, -1, false, null, null, false, roomCode, voiceLink, true);
 
     internal string? FromUserId { get; }
     internal string From { get; }
@@ -505,5 +837,10 @@ internal readonly struct ChatMessage
     internal int PlayerCount { get; }
     internal int MaxPlayers { get; }
     internal bool IsRoomDisbanded { get; }
+    internal bool IsRoomRenamed { get; }
+    internal string? RoomName { get; }
+    internal string? RoomCode { get; }
+    internal string? VoiceLink { get; }
+    internal bool IsVoiceLinkUpdated { get; }
     internal IReadOnlyList<ChatPlayer> Players { get; }
 }

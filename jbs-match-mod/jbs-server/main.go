@@ -20,21 +20,71 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 )
 
 const (
-	maxPlayersPerRoom = 30
-	maxNameLength     = 20
-	maxTextLength     = 500
-	maxChatHistory    = 50
-	maxErrorLogBytes  = 64 * 1024
-	roomListGrace     = 5 * time.Second
+	maxPlayersPerRoom  = 30
+	maxNameLength      = 20
+	maxVoiceLinkLength = 500
+	maxTextLength      = 500
+	maxChatHistory     = 50
+	maxErrorLogBytes   = 64 * 1024
+	maxHTTPBodyBytes   = 16 * 1024
+	maxWSMessageBytes  = 8 * 1024
+	wsWriteTimeout     = 5 * time.Second
+	wsPongWait         = 90 * time.Second
+	wsPingInterval     = 30 * time.Second
+	roomListGrace      = 5 * time.Second
 )
 
 var roomCodeRe = regexp.MustCompile(`^[A-Z0-9]{6}$`)
+var userIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var allowedChatPunctuation = map[rune]struct{}{
+	'，': {}, '。': {}, '！': {}, '？': {}, '、': {},
+	'：': {}, '；': {}, '—': {},
+	',': {}, '.': {}, '!': {}, '?': {}, ':': {}, ';': {},
+	'_': {}, '-': {}, '"': {},
+}
 var globalErrLog *log.Logger
+
+func validateChatText(text string) (string, bool) {
+	if text == "" || len([]rune(text)) > maxTextLength {
+		return text, false
+	}
+
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || r == ' ' {
+			continue
+		}
+		if _, ok := allowedChatPunctuation[r]; ok {
+			continue
+		}
+		return text, false
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return text, false
+	}
+	return text, true
+}
+
+func validatePlainText(text string, maxLength int) (string, bool) {
+	text = strings.TrimSpace(text)
+	if text == "" || !utf8.ValidString(text) || len([]rune(text)) > maxLength {
+		return text, false
+	}
+	for _, r := range text {
+		if unicode.IsControl(r) ||
+			unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Cs) {
+			return text, false
+		}
+	}
+	return text, true
+}
 
 func errorfGlobal(format string, args ...interface{}) {
 	if globalErrLog != nil {
@@ -56,12 +106,28 @@ type roomMeta struct {
 	Name            string
 	HostName        string
 	HostUserID      string
+	VoiceLink       string
 	LimitPlayers    bool
 	MaxPlayers      int
 	AutoStartOnFull bool
 	System          bool
 	ReportedCount   int
 	CreatedAt       time.Time
+}
+
+func validateVoiceLink(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", true
+	}
+	if !utf8.ValidString(value) || len([]rune(value)) > maxVoiceLinkLength {
+		return value, false
+	}
+	parsed, err := url.ParseRequestURI(value)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return value, false
+	}
+	return value, true
 }
 
 func (m *roomMeta) effectiveMaxPlayers() int {
@@ -125,8 +191,45 @@ func (r *matchRoom) snapshot() (int, []Player) {
 // ── Chat room (WebSocket) ─────────────────────────────────────
 
 type chatSession struct {
-	conn   *websocket.Conn
-	player Player
+	writeMu sync.Mutex
+	conn    *websocket.Conn
+	player  Player
+}
+
+func (s *chatSession) writeJSON(v interface{}) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if err := s.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout)); err != nil {
+		return err
+	}
+	defer s.conn.SetWriteDeadline(time.Time{})
+	return s.conn.WriteJSON(v)
+}
+
+func (s *chatSession) writeMessage(messageType int, data []byte) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if err := s.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout)); err != nil {
+		return err
+	}
+	defer s.conn.SetWriteDeadline(time.Time{})
+	return s.conn.WriteMessage(messageType, data)
+}
+
+func (s *chatSession) close() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.conn.Close()
+}
+
+func (s *chatSession) writePing() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.conn.WriteControl(
+		websocket.PingMessage,
+		nil,
+		time.Now().Add(wsWriteTimeout),
+	)
 }
 
 type chatMessage struct {
@@ -202,13 +305,18 @@ func (r *chatRoom) broadcast(v interface{}, excludeID string) {
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	sessions := make([]*chatSession, 0, len(r.sessions))
 	for uid, s := range r.sessions {
 		if uid == excludeID {
 			continue
 		}
-		if err := s.conn.WriteMessage(websocket.TextMessage, data); err != nil {
-			errorfGlobal("broadcast write failed user=%s: %v", uid, err)
+		sessions = append(sessions, s)
+	}
+	r.mu.Unlock()
+
+	for _, s := range sessions {
+		if err := s.writeMessage(websocket.TextMessage, data); err != nil {
+			errorfGlobal("broadcast write failed user=%s: %v", s.player.UserID, err)
 		}
 	}
 }
@@ -228,8 +336,12 @@ func (r *chatRoom) disband(code string) int {
 		"message":  "房间已由房主解散",
 	}
 	for _, s := range sessions {
-		_ = s.conn.WriteJSON(msg)
-		_ = s.conn.Close()
+		if err := s.writeJSON(msg); err != nil {
+			errorfGlobal("disband notification failed user=%s: %v", s.player.UserID, err)
+		}
+		if err := s.close(); err != nil {
+			errorfGlobal("disband close failed user=%s: %v", s.player.UserID, err)
+		}
 	}
 	return len(sessions)
 }
@@ -329,7 +441,7 @@ func (s *server) cleanupStaleLobbyRooms(now time.Time) {
 	s.mu.Lock()
 	type candidate struct {
 		code string
-		meta *roomMeta
+		meta roomMeta
 		cr   *chatRoom
 	}
 	candidates := make([]candidate, 0, len(s.roomMetas))
@@ -337,7 +449,7 @@ func (s *server) cleanupStaleLobbyRooms(now time.Time) {
 		if meta == nil || meta.System {
 			continue
 		}
-		candidates = append(candidates, candidate{code: code, meta: meta, cr: s.chatRooms[code]})
+		candidates = append(candidates, candidate{code: code, meta: *meta, cr: s.chatRooms[code]})
 	}
 	s.mu.Unlock()
 
@@ -434,6 +546,7 @@ func (s *server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Code = strings.ToUpper(strings.TrimSpace(body.Code))
 	body.Name = strings.TrimSpace(body.Name)
+	body.RoomName = strings.TrimSpace(body.RoomName)
 
 	if !roomCodeRe.MatchString(body.Code) {
 		s.errorf("join invalid_room_code remote=%s code=%q name=%q", r.RemoteAddr, body.Code, body.Name)
@@ -445,10 +558,20 @@ func (s *server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "昵称不能为空"})
 		return
 	}
-	if len([]rune(body.Name)) > maxNameLength {
+	if normalizedName, ok := validatePlainText(body.Name, maxNameLength); !ok {
 		s.errorf("join name_too_long remote=%s code=%q name_len=%d", r.RemoteAddr, body.Code, len([]rune(body.Name)))
-		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("昵称最长 %d 个字符", maxNameLength)})
+		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("昵称必须是单行文本且最长 %d 个字符", maxNameLength)})
 		return
+	} else {
+		body.Name = normalizedName
+	}
+	if body.RoomName != "" {
+		if normalizedRoomName, ok := validatePlainText(body.RoomName, maxNameLength); !ok {
+			writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("房间标题必须是单行文本且最长 %d 个字符", maxNameLength)})
+			return
+		} else {
+			body.RoomName = normalizedRoomName
+		}
 	}
 
 	requestedMaxPlayers := body.MaxPlayers
@@ -593,6 +716,7 @@ func (s *server) handleDisband(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cr := s.chatRooms[body.Code]
+	hostName := meta.HostName
 	delete(s.roomMetas, body.Code)
 	delete(s.matchRooms, body.Code)
 	delete(s.chatRooms, body.Code)
@@ -602,8 +726,145 @@ func (s *server) handleDisband(w http.ResponseWriter, r *http.Request) {
 	if cr != nil {
 		closed = cr.disband(body.Code)
 	}
-	log.Printf("[%s] room disbanded by %s (%s), closed %d session(s)", body.Code, meta.HostName, body.UserID, closed)
+	log.Printf("[%s] room disbanded by %s (%s), closed %d session(s)", body.Code, hostName, body.UserID, closed)
 	writeJSON(w, 200, map[string]interface{}{"success": true, "roomCode": body.Code})
+}
+
+func (s *server) handleRenameRoom(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code     string `json:"code"`
+		UserID   string `json:"userId"`
+		RoomName string `json:"roomName"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		s.errorf("rename_room invalid_json remote=%s error=%v", r.RemoteAddr, err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		return
+	}
+
+	body.Code = strings.ToUpper(strings.TrimSpace(body.Code))
+	body.UserID = strings.TrimSpace(body.UserID)
+	body.RoomName = strings.TrimSpace(body.RoomName)
+	if !roomCodeRe.MatchString(body.Code) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "房间码格式错误"})
+		return
+	}
+	if body.UserID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "用户 ID 不能为空"})
+		return
+	}
+	if normalizedRoomName, ok := validatePlainText(body.RoomName, maxNameLength); !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": fmt.Sprintf("房间标题必须是单行文本且最长 %d 个字符", maxNameLength),
+		})
+		return
+	} else {
+		body.RoomName = normalizedRoomName
+	}
+
+	s.mu.Lock()
+	meta, ok := s.roomMetas[body.Code]
+	if !ok || meta == nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "房间不存在"})
+		return
+	}
+	if meta.HostUserID == "" || meta.HostUserID != body.UserID {
+		s.mu.Unlock()
+		s.errorf("rename_room not_host remote=%s code=%s userId=%s hostUserId=%s", r.RemoteAddr, body.Code, body.UserID, meta.HostUserID)
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "只有房主可以修改房间标题",
+			"code":  "NOT_ROOM_HOST",
+		})
+		return
+	}
+
+	oldRoomName := meta.Name
+	meta.Name = body.RoomName
+	cr := s.chatRooms[body.Code]
+	hostName := meta.HostName
+	s.mu.Unlock()
+
+	if cr != nil {
+		cr.broadcast(map[string]interface{}{
+			"type":        "rename",
+			"roomCode":    body.Code,
+			"roomName":    body.RoomName,
+			"oldRoomName": oldRoomName,
+			"name":        hostName,
+		}, "")
+	}
+
+	log.Printf("[%s] room renamed by %s: %q -> %q", body.Code, hostName, oldRoomName, body.RoomName)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success":  true,
+		"roomCode": body.Code,
+		"roomName": body.RoomName,
+	})
+}
+
+func (s *server) handleUpdateVoiceLink(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code      string `json:"code"`
+		UserID    string `json:"userId"`
+		VoiceLink string `json:"voiceLink"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		return
+	}
+
+	body.Code = strings.ToUpper(strings.TrimSpace(body.Code))
+	body.UserID = strings.TrimSpace(body.UserID)
+	if !roomCodeRe.MatchString(body.Code) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "房间码格式错误"})
+		return
+	}
+	if body.UserID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "用户 ID 不能为空"})
+		return
+	}
+	var valid bool
+	body.VoiceLink, valid = validateVoiceLink(body.VoiceLink)
+	if !valid {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": fmt.Sprintf("语音链接必须是有效的 HTTP/HTTPS 地址且最长 %d 个字符", maxVoiceLinkLength),
+		})
+		return
+	}
+
+	s.mu.Lock()
+	meta := s.roomMetas[body.Code]
+	if meta == nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "房间不存在"})
+		return
+	}
+	if meta.HostUserID == "" || meta.HostUserID != body.UserID {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "只有房主可以修改语音链接",
+			"code":  "NOT_ROOM_HOST",
+		})
+		return
+	}
+	meta.VoiceLink = body.VoiceLink
+	cr := s.chatRooms[body.Code]
+	s.mu.Unlock()
+
+	if cr != nil {
+		cr.broadcast(map[string]interface{}{
+			"type":      "voice_link",
+			"roomCode":  body.Code,
+			"voiceLink": body.VoiceLink,
+		}, "")
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success":   true,
+		"roomCode":  body.Code,
+		"voiceLink": body.VoiceLink,
+	})
 }
 
 func (s *server) handleRoomInfo(w http.ResponseWriter, r *http.Request) {
@@ -617,7 +878,12 @@ func (s *server) handleRoomInfo(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	mr, ok := s.matchRooms[code]
 	cr := s.chatRooms[code]
-	meta := s.roomMetas[code]
+	meta := roomMeta{Code: code, Name: code, MaxPlayers: maxPlayersPerRoom}
+	metaFound := false
+	if current := s.roomMetas[code]; current != nil {
+		meta = *current
+		metaFound = true
+	}
 	s.mu.Unlock()
 
 	var count int
@@ -625,7 +891,7 @@ func (s *server) handleRoomInfo(w http.ResponseWriter, r *http.Request) {
 	if cr != nil {
 		count = cr.count()
 		players = cr.playerSnapshot()
-	} else if meta != nil && meta.ReportedCount >= 0 {
+	} else if metaFound && meta.ReportedCount >= 0 {
 		count = meta.ReportedCount
 	}
 	if count == 0 && ok {
@@ -636,10 +902,12 @@ func (s *server) handleRoomInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]interface{}{
 		"roomCode":        code,
+		"roomName":        meta.Name,
+		"voiceLink":       meta.VoiceLink,
 		"playerCount":     count,
 		"maxPlayers":      meta.effectiveMaxPlayers(),
-		"limitPlayers":    meta != nil && meta.LimitPlayers,
-		"autoStartOnFull": meta != nil && meta.AutoStartOnFull,
+		"limitPlayers":    metaFound && meta.LimitPlayers,
+		"autoStartOnFull": metaFound && meta.AutoStartOnFull,
 		"players":         players,
 	})
 }
@@ -695,13 +963,16 @@ func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	type entry struct {
 		code string
-		meta *roomMeta
+		meta roomMeta
 		cr   *chatRoom
 	}
 	entries := make([]entry, 0, len(s.roomMetas))
 	for code, meta := range s.roomMetas {
+		if meta == nil {
+			continue
+		}
 		cr := s.chatRooms[code] // nil if no WS connections yet
-		entries = append(entries, entry{code, meta, cr})
+		entries = append(entries, entry{code, *meta, cr})
 	}
 	s.mu.Unlock()
 
@@ -710,6 +981,7 @@ func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 		Name            string `json:"name"`
 		HostName        string `json:"hostName"`
 		HostUserID      string `json:"hostUserId"`
+		VoiceLink       string `json:"voiceLink"`
 		PlayerCount     int    `json:"playerCount"`
 		MaxPlayers      int    `json:"maxPlayers"`
 		LimitPlayers    bool   `json:"limitPlayers"`
@@ -735,6 +1007,7 @@ func (s *server) handleListRooms(w http.ResponseWriter, r *http.Request) {
 			Name:            e.meta.Name,
 			HostName:        e.meta.HostName,
 			HostUserID:      e.meta.HostUserID,
+			VoiceLink:       e.meta.VoiceLink,
 			PlayerCount:     count,
 			MaxPlayers:      e.meta.effectiveMaxPlayers(),
 			LimitPlayers:    e.meta.LimitPlayers,
@@ -749,14 +1022,17 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	type entry struct {
-		meta *roomMeta
+		meta roomMeta
 		mr   *matchRoom
 		cr   *chatRoom
 	}
 	entries := make([]entry, 0, len(s.roomMetas))
 	for code, meta := range s.roomMetas {
+		if meta == nil {
+			continue
+		}
 		entries = append(entries, entry{
-			meta: meta,
+			meta: *meta,
 			mr:   s.matchRooms[code],
 			cr:   s.chatRooms[code],
 		})
@@ -818,6 +1094,59 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 		"memorySysBytes":       mem.Sys,
 		"memoryHeapInuseBytes": mem.HeapInuse,
 		"rooms":                rooms,
+	})
+}
+
+func (s *server) handleDashboardRoom(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(strings.TrimPrefix(r.URL.Path, "/dashboard/rooms/"))
+	if !roomCodeRe.MatchString(code) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "房间码格式错误"})
+		return
+	}
+
+	s.mu.Lock()
+	metaPtr := s.roomMetas[code]
+	mr := s.matchRooms[code]
+	cr := s.chatRooms[code]
+	if metaPtr == nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "房间不存在"})
+		return
+	}
+	meta := *metaPtr
+	s.mu.Unlock()
+
+	players := []Player{}
+	messages := []chatMessage{}
+	onlinePlayerCount := 0
+	registeredPlayerCount := 0
+	if cr != nil {
+		players = cr.playerSnapshot()
+		messages = cr.historySnapshot()
+		onlinePlayerCount = len(players)
+	}
+	if mr != nil {
+		var registeredPlayers []Player
+		registeredPlayerCount, registeredPlayers = mr.snapshot()
+		if cr == nil {
+			players = registeredPlayers
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"code":                  meta.Code,
+		"name":                  meta.Name,
+		"hostName":              meta.HostName,
+		"hostUserId":            meta.HostUserID,
+		"voiceLink":             meta.VoiceLink,
+		"maxPlayers":            meta.effectiveMaxPlayers(),
+		"limitPlayers":          meta.LimitPlayers,
+		"autoStartOnFull":       meta.AutoStartOnFull,
+		"system":                meta.System,
+		"onlinePlayerCount":     onlinePlayerCount,
+		"registeredPlayerCount": registeredPlayerCount,
+		"players":               players,
+		"messages":              messages,
 	})
 }
 
@@ -913,9 +1242,16 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	userID := r.URL.Query().Get("userId")
 	name := r.URL.Query().Get("name")
-	if userID == "" || name == "" {
+	if !userIDRe.MatchString(userID) {
+		s.errorf("chat invalid_user_id remote=%s code=%s", r.RemoteAddr, code)
+		http.Error(w, "Invalid userId", http.StatusBadRequest)
+		return
+	}
+	var validName bool
+	name, validName = validatePlainText(name, maxNameLength)
+	if !validName {
 		s.errorf("chat missing_identity remote=%s code=%s userId=%q name=%q", r.RemoteAddr, code, userID, name)
-		http.Error(w, "Missing userId or name", 400)
+		http.Error(w, "Invalid name", http.StatusBadRequest)
 		return
 	}
 
@@ -928,6 +1264,9 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 		meta.CreatedAt = time.Now()
 	}
 	maxPlayers := meta.effectiveMaxPlayers()
+	roomName := meta.Name
+	voiceLink := meta.VoiceLink
+	isHost := meta.HostUserID != "" && meta.HostUserID == userID
 	s.mu.Unlock()
 
 	cr := s.getOrCreateChatRoom(code)
@@ -942,6 +1281,15 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 		s.errorf("chat ws_upgrade_failed remote=%s code=%s userId=%s error=%v", r.RemoteAddr, code, userID, err)
 		return
 	}
+	conn.SetReadLimit(maxWSMessageBytes)
+	if err := conn.SetReadDeadline(time.Now().Add(wsPongWait)); err != nil {
+		s.errorf("chat read_deadline_failed code=%s userId=%s error=%v", code, userID, err)
+		_ = conn.Close()
+		return
+	}
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	})
 
 	sess := &chatSession{conn: conn, player: Player{UserID: userID, Name: name}}
 	count := cr.add(sess)
@@ -952,19 +1300,22 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 
-	if err := conn.WriteJSON(map[string]interface{}{
-		"type":     "welcome",
-		"userId":   userID,
-		"name":     name,
-		"roomCode": code,
-		"count":    count,
-		"max":      maxPlayers,
-		"players":  players,
+	if err := sess.writeJSON(map[string]interface{}{
+		"type":      "welcome",
+		"userId":    userID,
+		"name":      name,
+		"roomCode":  code,
+		"roomName":  roomName,
+		"voiceLink": voiceLink,
+		"isHost":    isHost,
+		"count":     count,
+		"max":       maxPlayers,
+		"players":   players,
 	}); err != nil {
 		s.errorf("chat welcome_write_failed code=%s userId=%s error=%v", code, userID, err)
 	}
 	if history := cr.historySnapshot(); len(history) > 0 {
-		if err := conn.WriteJSON(map[string]interface{}{
+		if err := sess.writeJSON(map[string]interface{}{
 			"type":     "history",
 			"messages": history,
 		}); err != nil {
@@ -996,8 +1347,29 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 				"count":  remaining,
 			}, "")
 		}
-		conn.Close()
+		if err := sess.close(); err != nil {
+			s.errorf("chat close_failed code=%s userId=%s error=%v", code, userID, err)
+		}
 		s.cleanupRoomIfEmpty(code)
+	}()
+
+	heartbeatDone := make(chan struct{})
+	defer close(heartbeatDone)
+	go func() {
+		ticker := time.NewTicker(wsPingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-heartbeatDone:
+				return
+			case <-ticker.C:
+				if err := sess.writePing(); err != nil {
+					s.errorf("chat heartbeat_failed code=%s userId=%s error=%v", code, userID, err)
+					_ = sess.close()
+					return
+				}
+			}
+		}
 	}()
 
 	for {
@@ -1011,7 +1383,7 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			s.errorf("chat invalid_message_json code=%s userId=%s error=%v", code, userID, err)
-			if err := conn.WriteJSON(map[string]string{"type": "error", "code": "INVALID_MESSAGE", "message": "消息格式错误"}); err != nil {
+			if err := sess.writeJSON(map[string]string{"type": "error", "code": "INVALID_MESSAGE", "message": "消息格式错误"}); err != nil {
 				s.errorf("chat error_write_failed code=%s userId=%s error=%v", code, userID, err)
 			}
 			continue
@@ -1019,10 +1391,10 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 		if msg.Type != "chat" {
 			continue
 		}
-		text := strings.TrimSpace(msg.Text)
-		if text == "" || len([]rune(text)) > maxTextLength {
+		text, valid := validateChatText(msg.Text)
+		if !valid {
 			s.errorf("chat invalid_message_content code=%s userId=%s text_len=%d", code, userID, len([]rune(text)))
-			if err := conn.WriteJSON(map[string]string{"type": "error", "code": "INVALID_MESSAGE", "message": "消息内容不合法"}); err != nil {
+			if err := sess.writeJSON(map[string]string{"type": "error", "code": "INVALID_CHAT_CHARACTERS", "message": "消息包含不支持的特殊字符"}); err != nil {
 				s.errorf("chat error_write_failed code=%s userId=%s error=%v", code, userID, err)
 			}
 			continue
@@ -1072,6 +1444,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, maxHTTPBodyBytes)
+	}
 
 	p := r.URL.Path
 	switch {
@@ -1079,6 +1454,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleDashboard(w, r)
 	case p == "/stats" && r.Method == http.MethodGet:
 		s.handleStats(w, r)
+	case strings.HasPrefix(p, "/dashboard/rooms/") && r.Method == http.MethodGet:
+		s.handleDashboardRoom(w, r)
 	case p == "/logs/error" && r.Method == http.MethodGet:
 		s.handleErrorLog(w, r)
 	case p == "/rooms" && r.Method == http.MethodGet:
@@ -1089,6 +1466,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleLeave(w, r)
 	case p == "/match/disband" && r.Method == http.MethodPost:
 		s.handleDisband(w, r)
+	case p == "/match/rename" && r.Method == http.MethodPost:
+		s.handleRenameRoom(w, r)
+	case p == "/match/voice-link" && r.Method == http.MethodPost:
+		s.handleUpdateVoiceLink(w, r)
 	case p == "/match/report-count" && r.Method == http.MethodPost:
 		s.handleReportRoomCount(w, r)
 	case strings.HasPrefix(p, "/match/room/") && r.Method == http.MethodGet:
@@ -1162,16 +1543,15 @@ func main() {
 
 	s := newServer(errLog, *errorLogPath)
 
-	// Pre-seed lobby rooms so the list is never empty on a fresh start
-	for _, m := range []roomMeta{
-		{Code: "TEST01", Name: "测试房间", HostName: "系统", LimitPlayers: true, MaxPlayers: 1, System: true, ReportedCount: 1, CreatedAt: time.Now()},
-	} {
-		m := m
-		s.roomMetas[m.Code] = &m
+	httpServer := &http.Server{
+		Addr:              *addr,
+		Handler:           s,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 * 1024,
 	}
-
 	log.Printf("JBS server listening on %s", *addr)
-	if err := http.ListenAndServe(*addr, s); err != nil {
+	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

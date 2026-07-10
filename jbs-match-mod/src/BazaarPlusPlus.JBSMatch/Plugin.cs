@@ -6,6 +6,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using BazaarPlusPlus.JBSMatch.Diagnostics;
 using BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
+using BazaarPlusPlus.JBSMatch.Infrastructure;
 using HarmonyLib;
 
 namespace BazaarPlusPlus.JBSMatch;
@@ -26,9 +27,12 @@ public sealed class Plugin : BaseUnityPlugin
             JbsLog.InitializeFileLogging(modRoot);
             _jbsConfigFile = JbsConfig.Open(modRoot);
             JbsConfig.Initialize(_jbsConfigFile);
+            JbsConfig.SetEnabled(false);
             JbsLocalization.Initialize(modRoot);
             TournamentTitleToggleController.Ensure(gameObject);
+#if JBS_SERVER_ENVIRONMENT_SWITCH
             ServerEnvironmentToggleController.Ensure(gameObject);
+#endif
             TournamentChatButtonController.Ensure(gameObject);
             JbsConfig.SetBlockShopClicksTestMode(false);
             TournamentRoomAutoCloseController.Ensure(gameObject);
@@ -51,11 +55,23 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
-        if (_patchesApplied)
+        try
         {
-            _harmony.UnpatchSelf();
-            _patchesApplied = false;
+            TournamentRoomPanel.Shutdown();
+            JbsTmpFont.Shutdown();
+            if (_patchesApplied)
+            {
+                _harmony.UnpatchSelf();
+                _patchesApplied = false;
+            }
         }
-        JbsLog.Reset();
+        catch (Exception ex)
+        {
+            JbsLog.Error("Plugin", "Shutdown failed", ex);
+        }
+        finally
+        {
+            JbsLog.Reset();
+        }
     }
 }

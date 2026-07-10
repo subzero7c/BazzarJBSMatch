@@ -7,41 +7,45 @@ namespace BazaarPlusPlus.JBSMatch;
 
 internal static class JbsConfig
 {
-    private const string LocalEnvironment = "Local";
+#if JBS_SERVER_ENVIRONMENT_SWITCH
+    private const string TestEnvironment = "Test";
     private const string ProductionEnvironment = "Production";
-    private const string DefaultLocalServerUrl = "http://localhost:8787";
+    private const string DefaultTestServerUrl = "http://localhost:8787";
+#endif
     private const string DefaultProductionServerUrl = "http://47.96.181.190:8787";
 
     private static ConfigEntry<bool>? _enabled;
+#if JBS_SERVER_ENVIRONMENT_SWITCH
     private static ConfigEntry<string>? _serverEnvironment;
-    private static ConfigEntry<string>? _serverLocalUrl;
+    private static ConfigEntry<string>? _serverTestUrl;
+#endif
     private static ConfigEntry<string>? _serverProductionUrl;
     private static ConfigEntry<bool>? _blockShopClicksTestMode;
 
-    internal static string ServerWsUrl => SelectedServerUrl;
+#if JBS_SERVER_ENVIRONMENT_SWITCH
+    internal static string ServerWsUrl => IsProductionServer
+        ? NormalizeServerUrl(_serverProductionUrl?.Value, DefaultProductionServerUrl)
+        : NormalizeServerUrl(_serverTestUrl?.Value, DefaultTestServerUrl);
 
     internal static bool IsProductionServer =>
-        string.Equals((_serverEnvironment?.Value ?? LocalEnvironment).Trim(), ProductionEnvironment, StringComparison.OrdinalIgnoreCase);
+        string.Equals(
+            (_serverEnvironment?.Value ?? TestEnvironment).Trim(),
+            ProductionEnvironment,
+            StringComparison.OrdinalIgnoreCase
+        );
+#else
+    internal static string ServerWsUrl =>
+        NormalizeServerUrl(_serverProductionUrl?.Value, DefaultProductionServerUrl);
+#endif
 
     internal static bool Enabled => _enabled?.Value ?? true;
 
     internal static bool BlockShopClicksTestMode => _blockShopClicksTestMode?.Value ?? false;
 
-    private static string SelectedServerUrl
-    {
-        get
-        {
-            var environment = (_serverEnvironment?.Value ?? LocalEnvironment).Trim();
-            var rawUrl = string.Equals(environment, ProductionEnvironment, StringComparison.OrdinalIgnoreCase)
-                ? _serverProductionUrl?.Value
-                : _serverLocalUrl?.Value;
-
-            return NormalizeServerUrl(rawUrl, DefaultLocalServerUrl);
-        }
-    }
-
     internal static event Action<bool>? EnabledChanged;
+#if JBS_SERVER_ENVIRONMENT_SWITCH
     internal static event Action<bool>? ServerEnvironmentChanged;
+#endif
     internal static event Action<bool>? BlockShopClicksTestModeChanged;
 
     internal static ConfigFile Open(string modRoot)
@@ -57,24 +61,25 @@ internal static class JbsConfig
         _enabled = config.Bind(
             "TournamentRoom",
             "Enabled",
-            true,
+            false,
             "是否启用锦标赛房间匹配功能 / Enable tournament room matching feature"
         );
 
+#if JBS_SERVER_ENVIRONMENT_SWITCH
         _serverEnvironment = config.Bind(
             "Server",
             "Environment",
-            LocalEnvironment,
-            "连接地址环境：Local 或 Production / Server environment: Local or Production"
+            TestEnvironment,
+            "连接地址环境：Test 或 Production / Server environment: Test or Production"
         );
 
-        _serverLocalUrl = config.Bind(
+        _serverTestUrl = config.Bind(
             "Server",
             "LocalUrl",
-            DefaultLocalServerUrl,
-            "JBS 本地服务器地址 / JBS local server URL"
+            DefaultTestServerUrl,
+            "JBS 测试服务器地址 / JBS test server URL"
         );
-
+#endif
         _serverProductionUrl = config.Bind(
             "Server",
             "ProductionUrl",
@@ -90,7 +95,10 @@ internal static class JbsConfig
         );
 
         _enabled.SettingChanged += (_, _) => EnabledChanged?.Invoke(_enabled.Value);
-        _serverEnvironment.SettingChanged += (_, _) => ServerEnvironmentChanged?.Invoke(IsProductionServer);
+#if JBS_SERVER_ENVIRONMENT_SWITCH
+        _serverEnvironment.SettingChanged += (_, _) =>
+            ServerEnvironmentChanged?.Invoke(IsProductionServer);
+#endif
         _blockShopClicksTestMode.SettingChanged += (_, _) =>
             BlockShopClicksTestModeChanged?.Invoke(_blockShopClicksTestMode.Value);
     }
@@ -111,15 +119,17 @@ internal static class JbsConfig
         _blockShopClicksTestMode.Value = value;
     }
 
+#if JBS_SERVER_ENVIRONMENT_SWITCH
     internal static void ToggleServerEnvironment()
     {
         if (_serverEnvironment == null)
             return;
 
         _serverEnvironment.Value = IsProductionServer
-            ? LocalEnvironment
+            ? TestEnvironment
             : ProductionEnvironment;
     }
+#endif
 
     private static string NormalizeServerUrl(string? value, string fallback)
     {

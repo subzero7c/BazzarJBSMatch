@@ -8,6 +8,7 @@ namespace BazaarPlusPlus.JBSMatch;
 
 internal static class JbsLog
 {
+    private const long MaxErrorLogBytes = 2 * 1024 * 1024;
     private static ManualLogSource? _logger;
     private static readonly object ErrorFileLock = new();
     private static string? _errorLogPath;
@@ -70,11 +71,25 @@ internal static class JbsLog
         {
             var entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {line}{Environment.NewLine}";
             lock (ErrorFileLock)
+            {
+                RotateErrorFileIfNeeded(path);
                 File.AppendAllText(path, entry, Encoding.UTF8);
+            }
         }
         catch (Exception ex)
         {
             _logger?.LogWarning($"[JbsLog] Failed to write error log file: {ex.Message}");
         }
+    }
+
+    private static void RotateErrorFileIfNeeded(string path)
+    {
+        if (!File.Exists(path) || new FileInfo(path).Length < MaxErrorLogBytes)
+            return;
+
+        var backupPath = path + ".1";
+        if (File.Exists(backupPath))
+            File.Delete(backupPath);
+        File.Move(path, backupPath);
     }
 }
