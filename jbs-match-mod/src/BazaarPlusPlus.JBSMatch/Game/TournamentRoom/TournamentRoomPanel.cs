@@ -594,6 +594,9 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         BppTournamentRoomBridgeClient.EnterRoom(room.Id, room.Name);
         JbsLog.Info(LogCategory, $"Chat connected: room={room.Id}");
+
+        if (!isHost)
+            StartCoroutine(RunNativeJoinRoomFlow(room));
     }
 
     private void ShowCurrentChatView()
@@ -2009,6 +2012,55 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
     }
 
+    private IEnumerator RunNativeJoinRoomFlow(RoomEntry room)
+    {
+        SetStatus(JbsLocalization.Get("tournament.status.joining_native_room", room.Id));
+        MinimizeToEdge();
+
+        var deadline = Time.unscaledTime + 5f;
+        RectTransform? hostOrJoinRoot = null;
+        while (Time.unscaledTime <= deadline)
+        {
+            hostOrJoinRoot = FindNativeHostOrJoinRoot();
+            if (hostOrJoinRoot != null)
+                break;
+            yield return new WaitForSecondsRealtime(0.15f);
+        }
+
+        if (hostOrJoinRoot == null)
+        {
+            RestoreFromEdgeDock();
+            SetStatus(JbsLocalization.Get("tournament.error.native_join_entry_missing"));
+            JbsLog.Warn(LogCategory, $"Native join root missing for room {room.Id}");
+            yield break;
+        }
+
+        var codeInput = FindNativeJoinCodeInput(hostOrJoinRoot);
+        if (codeInput == null)
+        {
+            RestoreFromEdgeDock();
+            SetStatus(JbsLocalization.Get("tournament.error.native_join_input_missing"));
+            JbsLog.Warn(LogCategory, $"Native join code input missing for room {room.Id}");
+            yield break;
+        }
+
+        SetTmpInputValue(codeInput, room.Id);
+        yield return null;
+
+        var joinButton = FindNativeJoinConfirmButton(hostOrJoinRoot);
+        if (joinButton == null)
+        {
+            RestoreFromEdgeDock();
+            SetStatus(JbsLocalization.Get("tournament.error.native_join_confirm_missing"));
+            JbsLog.Warn(LogCategory, $"Native join button missing for room {room.Id}");
+            yield break;
+        }
+
+        joinButton.onClick.Invoke();
+        SetStatus(JbsLocalization.Get("tournament.status.native_room_code_submitted", room.Id));
+        JbsLog.Info(LogCategory, $"Submitted native tournament join code: {room.Id}");
+    }
+
     private static UnityEngine.UI.Button? FindNativeOpenHostButton()
     {
         UnityEngine.UI.Button? best = null;
@@ -2034,6 +2086,106 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                 score += 300f;
             if (ContainsAny(text, "创建大厅", "主办锦标赛", "Create Lobby", "Host Tournament", "Host"))
                 score += 300f;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = button;
+            }
+        }
+
+        return bestScore > 0f ? best : null;
+    }
+
+    private static RectTransform? FindNativeHostOrJoinRoot()
+    {
+        RectTransform? best = null;
+        var bestScore = float.MinValue;
+        foreach (var rect in Resources.FindObjectsOfTypeAll<RectTransform>())
+        {
+            if (rect == null || !rect.gameObject.activeInHierarchy)
+                continue;
+            if (!string.Equals(rect.gameObject.name, "Section_HostOrJoin", StringComparison.Ordinal))
+                continue;
+
+            var score = 1000f;
+            var path = BuildTransformPath(rect);
+            if (rect.GetComponentInParent<Canvas>() != null)
+                score += 100f;
+            if (rect.Find("Block_Join/Input_Code") != null)
+                score += 350f;
+            if (path.IndexOf("Tournament_Module", StringComparison.OrdinalIgnoreCase) >= 0)
+                score += 200f;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = rect;
+            }
+        }
+
+        return best;
+    }
+
+    private static TMP_InputField? FindNativeJoinCodeInput(RectTransform root)
+    {
+        var direct = root.Find("Block_Join/Input_Code");
+        if (direct != null)
+        {
+            var directInput = direct.GetComponentInChildren<TMP_InputField>(true);
+            if (directInput != null && directInput.gameObject.activeInHierarchy)
+                return directInput;
+        }
+
+        TMP_InputField? best = null;
+        var bestScore = float.MinValue;
+        foreach (var input in root.GetComponentsInChildren<TMP_InputField>(true))
+        {
+            if (input == null || !input.gameObject.activeInHierarchy)
+                continue;
+
+            var path = BuildTransformPath(input.transform);
+            var context = path + " " + BuildTextContext(input.gameObject);
+            var score = 0f;
+            if (ContainsAny(path, "Block_Join", "Input_Code", "Code"))
+                score += 400f;
+            if (ContainsAny(context, "房间码", "房间代码", "大厅码", "大厅代码", "Room Code", "Lobby Code", "Code"))
+                score += 180f;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = input;
+            }
+        }
+
+        return bestScore > 0f ? best : null;
+    }
+
+    private static UnityEngine.UI.Button? FindNativeJoinConfirmButton(RectTransform root)
+    {
+        UnityEngine.UI.Button? best = null;
+        var bestScore = float.MinValue;
+        foreach (var custom in root.GetComponentsInChildren<ButtonCustom>(true))
+        {
+            if (custom == null)
+                continue;
+
+            var button = custom.GetButton();
+            if (!IsUsableNativeButton(button))
+                continue;
+
+            var path = BuildTransformPath(custom.transform);
+            var text = BuildTextContext(custom.gameObject);
+            var score = 0f;
+            if (ContainsAny(path, "Block_Join", "Btn_Join", "Join"))
+                score += 450f;
+            if (custom.name.Equals("Btn_Join", StringComparison.OrdinalIgnoreCase))
+                score += 500f;
+            if (ContainsAny(text, "加入", "加入大厅", "JOIN", "Join"))
+                score += 250f;
+            if (ContainsAny(path, "Block_Host", "Btn_Create", "Create"))
+                score -= 500f;
 
             if (score > bestScore)
             {
@@ -2737,7 +2889,11 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private static string GetPlayerName()
     {
-        var playerName = JbsLocalization.Get("player.fallback");
+        var accountId = TryGetPlayerAccountId();
+        if (!string.IsNullOrWhiteSpace(accountId))
+            return ClampPlayerName(accountId, MaxRoomNameLength);
+
+        string? playerName = null;
         try
         {
             var bridge = Type.GetType("BazaarPlusPlus.GameInterop.BppClientCacheBridge, BazaarPlusPlus");
@@ -2757,7 +2913,78 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             JbsLog.Debug(LogCategory, $"Failed to resolve player name: {ex.Message}");
         }
 
-        return AppendSelectedHero(playerName);
+        playerName = NormalizePlayerName(playerName);
+        return ClampPlayerName(AppendSelectedHero(playerName), MaxRoomNameLength);
+    }
+
+    private static string? TryGetPlayerAccountId()
+    {
+        try
+        {
+            var bridge = Type.GetType("BazaarPlusPlus.GameInterop.BppClientCacheBridge, BazaarPlusPlus");
+            var flags = BindingFlags.Public | BindingFlags.Static;
+            var accountId = bridge?.GetMethod("TryGetProfileAccountId", flags)?.Invoke(null, null)?.ToString();
+            if (!string.IsNullOrWhiteSpace(accountId))
+                return accountId.Trim();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Debug(LogCategory, $"Failed to resolve player account id from BPP bridge: {ex.Message}");
+        }
+
+        try
+        {
+            var clientCacheType = Type.GetType("TheBazaar.ClientCache, Assembly-CSharp")
+                ?? Type.GetType("TheBazaar.ClientCache")
+                ?? FindTypeByName("TheBazaar.ClientCache");
+            var profileObservable = ReadMember(clientCacheType, null, "Profile", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            if (profileObservable == null)
+                return null;
+
+            var hasData = ReadMember(profileObservable.GetType(), profileObservable, "HasData", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (hasData is bool hasProfile && !hasProfile)
+                return null;
+
+            var profile = ReadMember(profileObservable.GetType(), profileObservable, "Value", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var accountId = ReadMember(profile?.GetType(), profile, "AccountId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)?.ToString();
+            return string.IsNullOrWhiteSpace(accountId) ? null : accountId.Trim();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Debug(LogCategory, $"Failed to resolve player account id from ClientCache: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static Type? FindTypeByName(string fullName)
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            try
+            {
+                var type = assembly.GetType(fullName, throwOnError: false);
+                if (type != null)
+                    return type;
+            }
+            catch
+            {
+                // Ignore dynamic assemblies that cannot be inspected.
+            }
+        }
+
+        return null;
+    }
+
+    private static object? ReadMember(Type? type, object? instance, string memberName, BindingFlags flags)
+    {
+        if (type == null)
+            return null;
+
+        var property = type.GetProperty(memberName, flags);
+        if (property != null)
+            return property.GetValue(instance, null);
+
+        return type.GetField(memberName, flags)?.GetValue(instance);
     }
 
     private static string AppendSelectedHero(string playerName)
@@ -2771,6 +2998,55 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             return trimmedName;
 
         return $"{trimmedName}({hero})";
+    }
+
+    private static string NormalizePlayerName(string? playerName)
+    {
+        var trimmed = playerName?.Trim() ?? string.Empty;
+        var fallback = JbsLocalization.Get("player.fallback");
+        if (!string.IsNullOrWhiteSpace(trimmed)
+            && !string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase))
+            return ClampPlayerName(trimmed, MaxRoomNameLength);
+
+        return $"JBS-{StableLocalPlayerId()}";
+    }
+
+    private static string StableLocalPlayerId()
+    {
+        var seed = SystemInfo.deviceUniqueIdentifier;
+        if (string.IsNullOrWhiteSpace(seed) || seed == SystemInfo.unsupportedIdentifier)
+            seed = Environment.UserName + "@" + Environment.MachineName;
+
+        unchecked
+        {
+            uint hash = 2166136261u;
+            foreach (var c in seed)
+            {
+                hash ^= c;
+                hash *= 16777619u;
+            }
+
+            return (hash & 0xFFFFFFu).ToString("X6", CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static string ClampPlayerName(string value, int maxLength)
+    {
+        var normalized = new List<char>(maxLength);
+        foreach (var c in value.Trim())
+        {
+            if (char.IsControl(c))
+                continue;
+            normalized.Add(c);
+            if (normalized.Count == maxLength)
+                break;
+        }
+
+        return normalized.Count == 0
+            ? $"JBS-{StableLocalPlayerId()}"
+            : new string(normalized.ToArray());
     }
 
     private static string GetSelectedHeroName()

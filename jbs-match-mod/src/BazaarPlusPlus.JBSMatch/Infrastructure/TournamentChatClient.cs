@@ -560,17 +560,17 @@ internal sealed class TournamentChatClient : IDisposable
             }
             case "join":
             {
-                name ??= JbsLocalization.Get("player.fallback");
+                name = ResolveDisplayName(userId, name);
                 return ChatMessage.Join(userId, name, count, JbsLocalization.Get("tournament.chat.system_joined", name));
             }
             case "leave":
             {
-                name ??= JbsLocalization.Get("player.fallback");
+                name = ResolveDisplayName(userId, name);
                 return ChatMessage.Leave(userId, name, count, JbsLocalization.Get("tournament.chat.system_left", name));
             }
             case "chat":
             {
-                name ??= JbsLocalization.Get("player.unknown");
+                name = ResolveDisplayName(userId, name);
                 var text = JbsJson.String(obj, "text") ?? "";
                 return ChatMessage.Chat(userId, name, text);
             }
@@ -625,10 +625,26 @@ internal sealed class TournamentChatClient : IDisposable
             if (string.IsNullOrWhiteSpace(userId) && string.IsNullOrWhiteSpace(name))
                 continue;
 
-            players.Add(new ChatPlayer(userId, name));
+            players.Add(new ChatPlayer(userId, ResolveDisplayName(userId, name)));
         }
 
         return players;
+    }
+
+    private static string ResolveDisplayName(string? userId, string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        var fallback = JbsLocalization.Get("player.fallback");
+        if (!string.IsNullOrWhiteSpace(trimmed)
+            && !string.Equals(trimmed, fallback, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(trimmed, "Player", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(trimmed, "玩家", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+
+        var id = userId?.Trim();
+        return string.IsNullOrWhiteSpace(id)
+            ? JbsLocalization.Get("player.unknown")
+            : JbsLocalization.Get("player.unknown");
     }
 
     internal async Task DisconnectAsync()
