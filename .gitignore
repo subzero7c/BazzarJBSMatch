@@ -21,3 +21,8 @@ dist/
 .wrangler/
 
 bazaarplusplus-mod/tools/local_r2_clone/runtime/
+
+# JBS server local/runtime artifacts
+jbs-match-mod/jbs-server/logs/
+jbs-match-installer/src-tauri/resources/SourceForBuild/*/BepInEx/plugins/BazzarJBSMatch/server/*.exe
+jbs-match-installer/src-tauri/resources/SourceForBuild/*/BepInEx/plugins/BazzarJBSMatch/server/*_test.go

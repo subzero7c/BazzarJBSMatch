@@ -63,6 +63,8 @@ rsync -a --delete \
     --exclude logs \
     --exclude jbs-server \
     --exclude jbs-server-bin \
+    --exclude '*.exe' \
+    --exclude '*_test.go' \
     "$MOD_DIR/jbs-server/" "$SERVER_DIR/"
 rsync -a --delete "$MOD_DIR/web/" "$PLUGIN_DIR/web/"
 
