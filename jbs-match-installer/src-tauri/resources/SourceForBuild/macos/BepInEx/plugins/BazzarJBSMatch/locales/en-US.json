@@ -58,6 +58,7 @@
   "tournament.button.edit_voice_link": "Edit Link",
   "tournament.button.save_voice_link": "Save Link",
   "tournament.button.copy_id": "Copy ID",
+  "tournament.button.reset_position": "Reset Position",
   "tournament.button.open_chat": "Open Chat",
   "tournament.button.close_chat": "Close Chat",
   "tournament.button.return_chat": "Return Chat",

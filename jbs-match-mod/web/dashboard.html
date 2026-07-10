@@ -433,6 +433,7 @@ const $ = id => document.getElementById(id);
 let timer = null;
 let currentBase = '';
 let selectedRoomCode = '';
+let previousRequestSample = null;
 
 function esc(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -484,12 +485,26 @@ function showError(message) {
 }
 
 function getLoadLevel(stats) {
-  const inFlight = Number(stats.inFlightRequests || 0);
+  const sampledAt = Date.parse(stats.timestamp) || Date.now();
+  const totalRequests = Number(stats.totalRequests || 0);
+  let requestRate = 0;
+  if (previousRequestSample && totalRequests >= previousRequestSample.totalRequests) {
+    const elapsedSeconds = (sampledAt - previousRequestSample.sampledAt) / 1000;
+    if (elapsedSeconds > 0) {
+      requestRate = (totalRequests - previousRequestSample.totalRequests) / elapsedSeconds;
+    }
+  }
+  previousRequestSample = { sampledAt, totalRequests };
+
+  // The /stats request itself is included in inFlightRequests.
+  const inFlight = Math.max(0, Number(stats.inFlightRequests || 0) - 1);
   const goroutines = Number(stats.goroutines || 0);
-  const score = inFlight * 12 + Math.max(0, goroutines - 4) * 2;
-  if (score >= 70) return { text: '高', className: 'high' };
-  if (score >= 32) return { text: '中', className: 'medium' };
-  return { text: '低', className: '' };
+  const heapBytes = Number(stats.memoryHeapInuseBytes || 0);
+  const high = inFlight >= 20 || requestRate >= 100 || heapBytes >= 512 * 1024 * 1024 || goroutines >= 500;
+  const medium = inFlight >= 5 || requestRate >= 25 || heapBytes >= 256 * 1024 * 1024 || goroutines >= 150;
+  if (high) return { text: '高', className: 'high', inFlight, requestRate };
+  if (medium) return { text: '中', className: 'medium', inFlight, requestRate };
+  return { text: '低', className: '', inFlight, requestRate };
 }
 
 async function fetchStats() {
@@ -570,7 +585,7 @@ function renderStats(stats) {
   const loadCard = $('load-card');
   loadCard.className = `metric load${load.className ? ` ${load.className}` : ''}`;
   $('load-value').textContent = load.text;
-  $('load-note').textContent = `活跃请求 ${stats.inFlightRequests ?? 0} · Goroutine ${stats.goroutines ?? 0} · 累计请求 ${stats.totalRequests ?? 0}`;
+  $('load-note').textContent = `并发请求 ${load.inFlight} · ${load.requestRate.toFixed(1)} 请求/秒 · Goroutine ${stats.goroutines ?? 0}`;
   $('room-count').textContent = stats.roomCount ?? 0;
   $('online-count').textContent = stats.onlinePlayers ?? 0;
   $('registered-note').textContent = `已加入匹配房间 ${stats.registeredPlayers ?? 0} 人`;
@@ -731,6 +746,7 @@ function connect() {
     return;
   }
   currentBase = base;
+  previousRequestSample = null;
   $('server-url').value = base;
   if (timer) clearInterval(timer);
   setStatus('warn', `正在连接 ${base}`);

@@ -58,6 +58,7 @@
   "tournament.button.edit_voice_link": "修改链接",
   "tournament.button.save_voice_link": "保存链接",
   "tournament.button.copy_id": "复制 ID",
+  "tournament.button.reset_position": "位置复原",
   "tournament.button.open_chat": "打开聊天",
   "tournament.button.close_chat": "关闭聊天",
   "tournament.button.return_chat": "返回聊天",

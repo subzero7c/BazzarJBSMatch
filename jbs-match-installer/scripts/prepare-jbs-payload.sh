@@ -59,10 +59,13 @@ printf 'v1.0.0\n' >"$PLUGIN_DIR/BazaarPlusPlus.JBSMatch.version"
 install -m 0644 "$MOD_DIR/locales/zh-CN.json" "$PLUGIN_DIR/locales/zh-CN.json"
 install -m 0644 "$MOD_DIR/locales/en-US.json" "$PLUGIN_DIR/locales/en-US.json"
 
-rsync -a --delete \
+rsync -a --delete --delete-excluded \
     --exclude logs \
+    --exclude dist \
     --exclude jbs-server \
     --exclude jbs-server-bin \
+    --exclude 'jbs-server-linux-*' \
+    --exclude deploy-linux.sh \
     --exclude '*.exe' \
     --exclude '*_test.go' \
     "$MOD_DIR/jbs-server/" "$SERVER_DIR/"
