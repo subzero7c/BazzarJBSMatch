@@ -4,6 +4,8 @@ using System;
 using BazaarPlusPlus.JBSMatch.Game.Testing;
 using BazaarPlusPlus.JBSMatch.Infrastructure;
 using TMPro;
+using TheBazaar;
+using TheBazaar.AppFramework;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,12 +16,10 @@ internal sealed class TournamentChatButtonController : MonoBehaviour
     private const string LogCategory = "TournamentChatButton";
     private const string CanvasObjectName = "JBS_TournamentChatButtonCanvas";
     private const string ButtonObjectName = "JBS_TournamentChatButton";
-    private const float ScanInterval = 0.5f;
-
+    private static TournamentChatButtonController? _instance;
     private GameObject? _canvasObject;
     private RectTransform? _buttonRect;
     private TextMeshProUGUI? _label;
-    private float _nextScanTime;
 
     internal static void Ensure(GameObject host)
     {
@@ -29,12 +29,20 @@ internal sealed class TournamentChatButtonController : MonoBehaviour
 
     private void OnEnable()
     {
+        _instance = this;
         JbsConfig.EnabledChanged += OnEnabledChanged;
+        Events.StateChanged.AddListener(OnStateChanged, this);
+        EnsureButton();
+        RefreshActiveState();
+        RefreshVisual();
     }
 
     private void OnDisable()
     {
+        if (_instance == this)
+            _instance = null;
         JbsConfig.EnabledChanged -= OnEnabledChanged;
+        Events.StateChanged.RemoveListener(OnStateChanged);
     }
 
     private void OnDestroy()
@@ -43,16 +51,12 @@ internal sealed class TournamentChatButtonController : MonoBehaviour
             Destroy(_canvasObject);
     }
 
-    private void Update()
+    internal static void NotifyPanelVisibilityChanged()
     {
-        if (Time.unscaledTime < _nextScanTime)
-            return;
-
-        _nextScanTime = Time.unscaledTime + ScanInterval;
-        EnsureButton();
-        RefreshActiveState();
-        RefreshVisual();
+        _instance?.RefreshVisual();
     }
+
+    private void OnStateChanged(StateChangedEvent _) => RefreshActiveState();
 
     private void OnEnabledChanged(bool _)
     {

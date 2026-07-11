@@ -37,10 +37,9 @@ public sealed class Plugin : BaseUnityPlugin
             JbsConfig.SetBlockShopClicksTestMode(false);
             TournamentRoomAutoCloseController.Ensure(gameObject);
             JbsNativeTournamentRoomWatcher.Ensure(gameObject);
-            TournamentUiControlDumper.Ensure(
-                gameObject,
-                modRoot
-            );
+#if JBS_UI_DUMP_ENABLED
+            TournamentUiControlDumper.Ensure(gameObject, modRoot);
+#endif
 
             _harmony.PatchAll(typeof(Plugin).Assembly);
             _patchesApplied = true;

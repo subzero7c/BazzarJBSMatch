@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using TheBazaar;
+using TheBazaar.AppFramework;
 using UnityEngine;
 
 namespace BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
@@ -8,10 +9,7 @@ namespace BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
 internal sealed class TournamentRoomAutoCloseController : MonoBehaviour
 {
     private const string LogCategory = "TournamentAutoClose";
-    private const float PollIntervalSeconds = 0.25f;
-
     private bool _wasInGameRun;
-    private float _nextPollTime;
 
     internal static void Ensure(GameObject host)
     {
@@ -19,12 +17,27 @@ internal sealed class TournamentRoomAutoCloseController : MonoBehaviour
             host.AddComponent<TournamentRoomAutoCloseController>();
     }
 
-    private void Update()
+    private void OnEnable()
     {
-        if (Time.unscaledTime < _nextPollTime)
+        Events.StateChanged.AddListener(OnStateChanged, this);
+        RefreshGameRunState();
+    }
+
+    private void OnDisable()
+    {
+        Events.StateChanged.RemoveListener(OnStateChanged);
+    }
+
+    private void OnStateChanged(StateChangedEvent data)
+    {
+        if (data == null)
             return;
 
-        _nextPollTime = Time.unscaledTime + PollIntervalSeconds;
+        RefreshGameRunState();
+    }
+
+    private void RefreshGameRunState()
+    {
         try
         {
             var isInGameRun = ComputeIsInGameRun();

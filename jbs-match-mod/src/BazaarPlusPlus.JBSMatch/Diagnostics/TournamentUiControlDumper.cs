@@ -54,7 +54,9 @@ internal sealed class TournamentUiControlDumper : MonoBehaviour
                 return;
 
             _lastSignature = signature;
-            File.WriteAllText(_outputPath, RenderMarkdown(captures), Encoding.UTF8);
+            var markdown = RenderMarkdown(captures);
+            var outputPath = _outputPath;
+            _ = System.Threading.Tasks.Task.Run(() => File.WriteAllText(outputPath, markdown, Encoding.UTF8));
             JbsLog.Info(LogCategory, $"Wrote UI control dump: {_outputPath}");
         }
         catch (Exception ex)

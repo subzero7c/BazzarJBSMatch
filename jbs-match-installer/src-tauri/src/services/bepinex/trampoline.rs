@@ -307,6 +307,9 @@ mod imp {
     }
 
     fn sign_real_binary(orig: &Path) -> Result<(), String> {
+        let permissions = std::fs::metadata(orig)
+            .map_err(|err| format!("Cannot inspect {}: {err}", orig.display()))?
+            .permissions();
         let entitlements = tempfile::Builder::new()
             .prefix("bpp-ents-")
             .suffix(".plist")
@@ -314,6 +317,18 @@ mod imp {
             .map_err(|err| format!("Cannot create entitlements temp file: {err}"))?;
         std::fs::write(entitlements.path(), TRAMPOLINE_ENTITLEMENTS)
             .map_err(|err| format!("Cannot write entitlements: {err}"))?;
+        let signed_copy = tempfile::Builder::new()
+            .prefix("bpp-real-")
+            .tempfile()
+            .map_err(|err| format!("Cannot create real binary signing temp file: {err}"))?;
+        std::fs::copy(orig, signed_copy.path()).map_err(|err| {
+            format!(
+                "Cannot copy {} for isolated signing: {err}",
+                orig.display()
+            )
+        })?;
+        std::fs::set_permissions(signed_copy.path(), permissions.clone())
+            .map_err(|err| format!("Cannot preserve binary permissions for signing: {err}"))?;
         run_codesign(
             &[
                 "--force".as_ref(),
@@ -321,22 +336,77 @@ mod imp {
                 "-".as_ref(),
                 "--entitlements".as_ref(),
                 entitlements.path().as_os_str(),
-                orig.as_os_str(),
+                signed_copy.path().as_os_str(),
             ],
             &format!("sign {} with JIT entitlements", orig.display()),
-        )
+        )?;
+        std::fs::copy(signed_copy.path(), orig).map_err(|err| {
+            format!(
+                "Cannot install signed binary at {}: {err}",
+                orig.display()
+            )
+        })?;
+        std::fs::set_permissions(orig, permissions).map_err(|err| {
+            format!(
+                "Cannot restore binary permissions at {}: {err}",
+                orig.display()
+            )
+        })
     }
 
     fn sign_stub_binary(exe: &Path) -> Result<(), String> {
+        let permissions = std::fs::metadata(exe)
+            .map_err(|err| format!("Cannot inspect launcher {}: {err}", exe.display()))?
+            .permissions();
+        let signed_copy = tempfile::Builder::new()
+            .prefix("bpp-launcher-")
+            .tempfile()
+            .map_err(|err| format!("Cannot create launcher signing temp file: {err}"))?;
+        std::fs::copy(exe, signed_copy.path()).map_err(|err| {
+            format!(
+                "Cannot copy {} for isolated signing: {err}",
+                exe.display()
+            )
+        })?;
+        std::fs::set_permissions(signed_copy.path(), permissions.clone())
+            .map_err(|err| format!("Cannot preserve launcher permissions for signing: {err}"))?;
         run_codesign(
             &[
                 "--force".as_ref(),
                 "--sign".as_ref(),
                 "-".as_ref(),
-                exe.as_os_str(),
+                signed_copy.path().as_os_str(),
             ],
             &format!("sign {}", exe.display()),
-        )
+        )?;
+        verify_binary(signed_copy.path())?;
+        std::fs::copy(signed_copy.path(), exe).map_err(|err| {
+            format!(
+                "Cannot install signed launcher at {}: {err}",
+                exe.display()
+            )
+        })?;
+        std::fs::set_permissions(exe, permissions).map_err(|err| {
+            format!(
+                "Cannot restore launcher permissions at {}: {err}",
+                exe.display()
+            )
+        })?;
+        Ok(())
+    }
+
+    fn verify_stub_binary(exe: &Path) -> Result<(), String> {
+        let verification_copy = tempfile::Builder::new()
+            .prefix("bpp-launcher-verify-")
+            .tempfile()
+            .map_err(|err| format!("Cannot create launcher verification temp file: {err}"))?;
+        std::fs::copy(exe, verification_copy.path()).map_err(|err| {
+            format!(
+                "Cannot copy {} for isolated verification: {err}",
+                exe.display()
+            )
+        })?;
+        verify_binary(verification_copy.path())
     }
 
     fn verify_binary(path: &Path) -> Result<(), String> {
@@ -404,7 +474,7 @@ mod imp {
             sign_real_binary(&layout.orig_path)?;
             sign_stub_binary(&layout.exe_path)?;
             verify_binary(&layout.orig_path)?;
-            verify_binary(&layout.exe_path)?;
+            verify_stub_binary(&layout.exe_path)?;
             return Ok(());
         }
 
@@ -440,7 +510,7 @@ mod imp {
             sign_real_binary(&layout.orig_path)?;
             sign_stub_binary(&layout.exe_path)?;
             verify_binary(&layout.orig_path)?;
-            verify_binary(&layout.exe_path)?;
+            verify_stub_binary(&layout.exe_path)?;
             Ok(())
         })();
 

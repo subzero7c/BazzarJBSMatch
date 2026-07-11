@@ -14,6 +14,8 @@
   "tournament.status.room_disbanded": "房间已解散",
   "tournament.status.creating_native_room": "正在创建游戏锦标赛大厅...",
   "tournament.status.waiting_native_room_code": "已提交创建，正在等待游戏生成大厅码...",
+  "tournament.status.joining_native_room": "正在把房间码 {0} 填入游戏锦标赛大厅...",
+  "tournament.status.native_room_code_submitted": "已把房间码 {0} 提交给游戏锦标赛大厅",
 
   "tournament.room.empty": "暂无可用房间，请创建或等待其他玩家",
   "tournament.room.host": "房主：{0}",
@@ -100,5 +102,8 @@
   "tournament.error.no_active_room": "请先创建或加入一个房间",
   "tournament.error.native_create_entry_missing": "没有找到游戏里的创建大厅按钮，请先打开锦标赛界面",
   "tournament.error.native_host_settings_missing": "没有进入主办锦标赛设置界面",
-  "tournament.error.native_create_confirm_missing": "没有找到游戏里的 CREATE 按钮"
+  "tournament.error.native_create_confirm_missing": "没有找到游戏里的 CREATE 按钮",
+  "tournament.error.native_join_entry_missing": "没有找到游戏里的加入大厅界面，请先打开锦标赛界面",
+  "tournament.error.native_join_input_missing": "没有找到游戏里的房间码输入框",
+  "tournament.error.native_join_confirm_missing": "没有找到游戏里的 JOIN 按钮"
 }

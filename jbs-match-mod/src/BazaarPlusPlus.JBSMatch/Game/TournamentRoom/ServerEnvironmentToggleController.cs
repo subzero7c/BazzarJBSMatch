@@ -2,9 +2,13 @@
 #pragma warning disable CS0436
 #nullable enable
 using System;
+using System.Collections;
 using BazaarPlusPlus.JBSMatch.Infrastructure;
 using TMPro;
+using TheBazaar;
+using TheBazaar.AppFramework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
@@ -13,7 +17,8 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
 {
     private const string LogCategory = "ServerEnvironmentToggle";
     private const string ObjectName = "JBS_ServerEnvironmentToggle";
-    private const float ScanInterval = 0.4f;
+    private const int PlacementRetryCount = 20;
+    private static readonly WaitForSecondsRealtime PlacementRetryDelay = new(0.25f);
     private const float ButtonWidth = 280f;
     private const float ButtonHeight = 58f;
     private const float ButtonGap = 24f;
@@ -21,8 +26,9 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
 
     private RectTransform? _buttonRect;
     private RectTransform? _currentParent;
+    private RectTransform? _cachedSection;
     private TextMeshProUGUI? _label;
-    private float _nextScanTime;
+    private Coroutine? _placementCoroutine;
 
     internal static void Ensure(GameObject host)
     {
@@ -30,18 +36,48 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
             host.AddComponent<ServerEnvironmentToggleController>();
     }
 
-    private void OnEnable() => JbsConfig.ServerEnvironmentChanged += OnServerEnvironmentChanged;
-
-    private void OnDisable() => JbsConfig.ServerEnvironmentChanged -= OnServerEnvironmentChanged;
-
-    private void Update()
+    private void OnEnable()
     {
-        if (Time.unscaledTime < _nextScanTime)
-            return;
+        JbsConfig.ServerEnvironmentChanged += OnServerEnvironmentChanged;
+        Events.StateChanged.AddListener(OnStateChanged, this);
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        RestartPlacementRefresh();
+    }
 
-        _nextScanTime = Time.unscaledTime + ScanInterval;
-        EnsureToggle();
-        RefreshVisual();
+    private void OnDisable()
+    {
+        JbsConfig.ServerEnvironmentChanged -= OnServerEnvironmentChanged;
+        Events.StateChanged.RemoveListener(OnStateChanged);
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (_placementCoroutine != null)
+            StopCoroutine(_placementCoroutine);
+        _placementCoroutine = null;
+        _cachedSection = null;
+    }
+
+    private void OnStateChanged(StateChangedEvent _) => RestartPlacementRefresh();
+
+    private void OnSceneLoaded(Scene _, LoadSceneMode __) => RestartPlacementRefresh();
+
+    private void RestartPlacementRefresh()
+    {
+        _cachedSection = null;
+        if (_placementCoroutine != null)
+            StopCoroutine(_placementCoroutine);
+        _placementCoroutine = StartCoroutine(RefreshPlacementUntilReady());
+    }
+
+    private IEnumerator RefreshPlacementUntilReady()
+    {
+        for (var attempt = 0; attempt < PlacementRetryCount; attempt++)
+        {
+            EnsureToggle();
+            RefreshVisual();
+            if (_buttonRect != null && _buttonRect.gameObject.activeInHierarchy)
+                break;
+            yield return PlacementRetryDelay;
+        }
+        _placementCoroutine = null;
     }
 
     private void OnServerEnvironmentChanged(bool _) => RefreshVisual();
@@ -181,8 +217,19 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
                 : new Color(0.36f, 0.74f, 1f, 0.85f);
     }
 
-    private static TournamentHostOrJoinPlacement? FindTournamentHostOrJoinPlacement()
+    private TournamentHostOrJoinPlacement? FindTournamentHostOrJoinPlacement()
     {
+        // Use cached section if still alive
+        if (_cachedSection != null && _cachedSection.gameObject.activeInHierarchy)
+        {
+            var cachedTitle = FindChildText(_cachedSection, "Text_Tournament")
+                ?? FindTournamentTitleInside(_cachedSection);
+            if (cachedTitle != null)
+                return new TournamentHostOrJoinPlacement(_cachedSection, cachedTitle);
+        }
+
+        _cachedSection = null;
+
         RectTransform? bestRoot = null;
         var bestScore = float.MinValue;
         foreach (var rect in Resources.FindObjectsOfTypeAll<RectTransform>())
@@ -214,7 +261,11 @@ internal sealed class ServerEnvironmentToggleController : MonoBehaviour
 
         var title = FindChildText(bestRoot, "Text_Tournament")
             ?? FindTournamentTitleInside(bestRoot);
-        return title == null ? null : new TournamentHostOrJoinPlacement(bestRoot, title);
+        if (title == null)
+            return null;
+
+        _cachedSection = bestRoot;
+        return new TournamentHostOrJoinPlacement(bestRoot, title);
     }
 
     private static TextMeshProUGUI? FindChildText(RectTransform root, string childName)

@@ -16,12 +16,13 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
     private const float PendingCreateWindowSeconds = 20f;
     private static readonly Regex RoomCodeRegex = new(@"\b[A-Z0-9]{6}\b", RegexOptions.Compiled);
 
-    private readonly HashSet<int> _observedCreateButtons = new();
-    private readonly HashSet<int> _observedLobbyCancelButtons = new();
+    private readonly List<UnityEngine.UI.Button> _boundCreateButtons = new();
+    private readonly List<UnityEngine.UI.Button> _boundCancelButtons = new();
     private static JbsNativeTournamentRoomWatcher? _instance;
     private float _nextScanTime;
     private float _pendingCreateUntil;
     private string _lastNotifiedRoomCode = string.Empty;
+    private RectTransform? _cachedLobbyRoot;
 
     internal static void Ensure(GameObject host)
     {
@@ -46,6 +47,16 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
     {
         if (_instance == this)
             _instance = null;
+
+        _cachedLobbyRoot = null;
+
+        foreach (var btn in _boundCreateButtons)
+            if (btn != null) btn.onClick.RemoveListener(OnNativeCreateConfirmClicked);
+        _boundCreateButtons.Clear();
+
+        foreach (var btn in _boundCancelButtons)
+            if (btn != null) btn.onClick.RemoveListener(OnNativeLobbyCancelClicked);
+        _boundCancelButtons.Clear();
     }
 
     private void Update()
@@ -83,32 +94,43 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
 
     private void AttachNativeButtonListeners()
     {
+        // Remove stale references from destroyed buttons
+        _boundCreateButtons.RemoveAll(b => b == null);
+        _boundCancelButtons.RemoveAll(b => b == null);
+
+        // Both already bound — skip expensive full scan
+        if (_boundCreateButtons.Count > 0 && _boundCancelButtons.Count > 0)
+            return;
+
         foreach (var customButton in Resources.FindObjectsOfTypeAll<ButtonCustom>())
         {
             if (customButton == null)
                 continue;
 
-            var id = customButton.GetInstanceID();
-            var transform = customButton.transform;
-            var path = BuildPath(transform);
             var button = customButton.GetButton();
             if (button == null)
                 continue;
 
-            if (!_observedCreateButtons.Contains(id)
-                && IsNativeCreateConfirmButton(customButton, path))
+            if (!_boundCreateButtons.Contains(button))
             {
-                _observedCreateButtons.Add(id);
-                button.onClick.AddListener(OnNativeCreateConfirmClicked);
-                JbsLog.Info(LogCategory, $"Listening native create button: {path}");
+                var path = BuildPath(customButton.transform);
+                if (IsNativeCreateConfirmButton(customButton, path))
+                {
+                    _boundCreateButtons.Add(button);
+                    button.onClick.AddListener(OnNativeCreateConfirmClicked);
+                    JbsLog.Info(LogCategory, $"Listening native create button: {path}");
+                }
             }
 
-            if (!_observedLobbyCancelButtons.Contains(id)
-                && IsNativeLobbyCancelButton(customButton, path))
+            if (!_boundCancelButtons.Contains(button))
             {
-                _observedLobbyCancelButtons.Add(id);
-                button.onClick.AddListener(OnNativeLobbyCancelClicked);
-                JbsLog.Info(LogCategory, $"Listening native lobby cancel button: {path}");
+                var path = BuildPath(customButton.transform);
+                if (IsNativeLobbyCancelButton(customButton, path))
+                {
+                    _boundCancelButtons.Add(button);
+                    button.onClick.AddListener(OnNativeLobbyCancelClicked);
+                    JbsLog.Info(LogCategory, $"Listening native lobby cancel button: {path}");
+                }
             }
         }
     }
@@ -123,6 +145,7 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
     {
         _pendingCreateUntil = 0f;
         _lastNotifiedRoomCode = string.Empty;
+        _cachedLobbyRoot = null;
         JbsLog.Info(LogCategory, "Native lobby cancel button clicked; keeping JBS chat room connected.");
     }
 
@@ -181,13 +204,16 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
         return false;
     }
 
-    private static DetectedRoom? TryDetectLobbyRoom()
+    private DetectedRoom? TryDetectLobbyRoom()
     {
-        var root = FindLobbyRoot();
-        if (root == null || !root.gameObject.activeInHierarchy)
-            return null;
+        if (_cachedLobbyRoot == null || !_cachedLobbyRoot.gameObject.activeInHierarchy)
+        {
+            _cachedLobbyRoot = FindLobbyRoot();
+            if (_cachedLobbyRoot == null)
+                return null;
+        }
 
-        var textParts = CollectTexts(root);
+        var textParts = CollectTexts(_cachedLobbyRoot);
         var context = string.Join(" ", textParts);
         var match = RoomCodeRegex.Match(context.ToUpperInvariant());
         if (!match.Success)
@@ -198,6 +224,21 @@ internal sealed class JbsNativeTournamentRoomWatcher : MonoBehaviour
 
     private static RectTransform? FindLobbyRoot()
     {
+        // 快速路径：直接按已知名字查找，避免全量 Resources.FindObjectsOfTypeAll<RectTransform>。
+        // GameObject.Find 只在 active 场景里搜索，且只返回 active 对象，正好符合需求。
+        foreach (var knownName in new[] { "Tournament_Module_LobbyAssigned_PV", "Section_Lobby" })
+        {
+            var go = GameObject.Find(knownName);
+            if (go == null || !go.activeInHierarchy)
+                continue;
+            if (!go.TryGetComponent<RectTransform>(out var rect))
+                continue;
+            var context = string.Join(" ", CollectTexts(rect));
+            if (RoomCodeRegex.IsMatch(context.ToUpperInvariant()))
+                return rect;
+        }
+
+        // 回退：游戏 UI 结构变化时兜底，全量扫描并评分。
         RectTransform? best = null;
         var bestScore = float.MinValue;
         foreach (var rect in Resources.FindObjectsOfTypeAll<RectTransform>())

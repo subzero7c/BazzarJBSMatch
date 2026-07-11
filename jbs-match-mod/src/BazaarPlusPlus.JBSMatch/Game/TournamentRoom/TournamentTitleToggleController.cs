@@ -1,9 +1,13 @@
 #pragma warning disable CS0436
 #nullable enable
 using System;
+using System.Collections;
 using BazaarPlusPlus.JBSMatch.Infrastructure;
 using TMPro;
+using TheBazaar;
+using TheBazaar.AppFramework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace BazaarPlusPlus.JBSMatch.Game.TournamentRoom;
@@ -12,15 +16,17 @@ internal sealed class TournamentTitleToggleController : MonoBehaviour
 {
     private const string LogCategory = "TournamentTitleToggle";
     private const string ObjectName = "JBS_TournamentRoomMatchingToggle";
-    private const float ScanInterval = 0.4f;
+    private const int PlacementRetryCount = 20;
+    private static readonly WaitForSecondsRealtime PlacementRetryDelay = new(0.25f);
     private const float ButtonWidth = 280f;
     private const float ButtonHeight = 72f;
     private const float ButtonGap = 24f;
 
     private RectTransform? _buttonRect;
     private RectTransform? _currentParent;
+    private RectTransform? _cachedSection;
     private TextMeshProUGUI? _label;
-    private float _nextScanTime;
+    private Coroutine? _placementCoroutine;
 
     internal static void Ensure(GameObject host)
     {
@@ -31,21 +37,45 @@ internal sealed class TournamentTitleToggleController : MonoBehaviour
     private void OnEnable()
     {
         JbsConfig.EnabledChanged += OnEnabledChanged;
+        Events.StateChanged.AddListener(OnStateChanged, this);
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        RestartPlacementRefresh();
     }
 
     private void OnDisable()
     {
         JbsConfig.EnabledChanged -= OnEnabledChanged;
+        Events.StateChanged.RemoveListener(OnStateChanged);
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (_placementCoroutine != null)
+            StopCoroutine(_placementCoroutine);
+        _placementCoroutine = null;
+        _cachedSection = null;
     }
 
-    private void Update()
-    {
-        if (Time.unscaledTime < _nextScanTime)
-            return;
+    private void OnStateChanged(StateChangedEvent _) => RestartPlacementRefresh();
 
-        _nextScanTime = Time.unscaledTime + ScanInterval;
-        EnsureToggle();
-        RefreshVisual();
+    private void OnSceneLoaded(Scene _, LoadSceneMode __) => RestartPlacementRefresh();
+
+    private void RestartPlacementRefresh()
+    {
+        _cachedSection = null;
+        if (_placementCoroutine != null)
+            StopCoroutine(_placementCoroutine);
+        _placementCoroutine = StartCoroutine(RefreshPlacementUntilReady());
+    }
+
+    private IEnumerator RefreshPlacementUntilReady()
+    {
+        for (var attempt = 0; attempt < PlacementRetryCount; attempt++)
+        {
+            EnsureToggle();
+            RefreshVisual();
+            if (_buttonRect != null && _buttonRect.gameObject.activeInHierarchy)
+                break;
+            yield return PlacementRetryDelay;
+        }
+        _placementCoroutine = null;
     }
 
     private void OnEnabledChanged(bool _)
@@ -188,8 +218,22 @@ internal sealed class TournamentTitleToggleController : MonoBehaviour
         }
     }
 
-    private static TournamentHostOrJoinPlacement? FindTournamentHostOrJoinPlacement()
+    private TournamentHostOrJoinPlacement? FindTournamentHostOrJoinPlacement()
     {
+        // Use cached section if still alive
+        if (_cachedSection != null && _cachedSection.gameObject.activeInHierarchy)
+        {
+            var cachedTitle = FindChildText(_cachedSection, "Text_Tournament")
+                ?? FindTournamentTitleInside(_cachedSection);
+            if (cachedTitle != null)
+            {
+                var cachedJoinInput = _cachedSection.Find("Block_Join/Input_Code") as RectTransform;
+                return new TournamentHostOrJoinPlacement(_cachedSection, cachedTitle, cachedJoinInput);
+            }
+        }
+
+        _cachedSection = null;
+
         RectTransform? bestRoot = null;
         var bestScore = float.MinValue;
         foreach (var rect in Resources.FindObjectsOfTypeAll<RectTransform>())
@@ -224,6 +268,7 @@ internal sealed class TournamentTitleToggleController : MonoBehaviour
         if (title == null)
             return null;
 
+        _cachedSection = bestRoot;
         var joinInput = bestRoot.Find("Block_Join/Input_Code") as RectTransform;
         return new TournamentHostOrJoinPlacement(bestRoot, title, joinInput);
     }

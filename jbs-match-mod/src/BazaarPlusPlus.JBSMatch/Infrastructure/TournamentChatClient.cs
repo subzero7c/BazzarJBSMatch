@@ -376,7 +376,7 @@ internal sealed class TournamentChatClient : IDisposable
                     break;
                 }
 
-                var json = Encoding.UTF8.GetString(message.ToArray());
+                var json = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
                 EnqueueParsedMessages(json);
             }
         }
@@ -813,16 +813,21 @@ internal sealed class TournamentChatClient : IDisposable
         {
             JbsLog.Warn(LogCategory, $"Cancellation source dispose failed: {ex.Message}");
         }
-        finally
+        try
         {
-            try
-            {
-                _httpClient.Dispose();
-            }
-            catch (Exception ex)
-            {
-                JbsLog.Warn(LogCategory, $"HTTP client dispose failed: {ex.Message}");
-            }
+            _httpClient.Dispose();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"HTTP client dispose failed: {ex.Message}");
+        }
+        try
+        {
+            _sendGate.Dispose();
+        }
+        catch (Exception ex)
+        {
+            JbsLog.Warn(LogCategory, $"SemaphoreSlim dispose failed: {ex.Message}");
         }
 
         while (_incoming.TryDequeue(out _)) { }

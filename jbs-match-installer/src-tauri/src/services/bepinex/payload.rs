@@ -37,6 +37,11 @@ const BPP_STALE_PRIVATE_RELATIVE_PATHS: &[&str] = &[
     "BepInEx/plugins/JbsServer",
 ];
 
+// These bundled dependencies were previously installed directly into
+// BepInEx/plugins/ and are now nested under BazzarJBSMatch/. They are also
+// shared with the main BazaarPlusPlus mod, so they must NOT be deleted — but
+// they must be excluded from has_third_party_plugins to avoid false positives
+// on upgrades from old installations.
 const BPP_STALE_BUNDLED_DEPENDENCY_RELATIVE_PATHS: &[&str] = &[
     "BepInEx/plugins/Microsoft.Data.Sqlite.dll",
     "BepInEx/plugins/SQLitePCLRaw.batteries_v2.dll",
@@ -297,9 +302,6 @@ fn remove_bpp_files(game_path: &Path, remove_bundled_dependencies: bool) -> Resu
         for relative_path in BPP_BUNDLED_DEPENDENCY_RELATIVE_PATHS {
             remove_path_if_exists(&game_path.join(relative_path))?;
         }
-        for relative_path in BPP_STALE_BUNDLED_DEPENDENCY_RELATIVE_PATHS {
-            remove_path_if_exists(&game_path.join(relative_path))?;
-        }
     }
 
     remove_empty_dir_if_exists(&game_path.join("BepInEx/config"))?;
@@ -415,6 +417,27 @@ mod tests {
         restore_preserved_file, uninstall_payload, JBS_CONFIG_RELATIVE_PATH, PreservedFile,
     };
 
+    const OFFICIAL_BPP_PLUGIN_FILES: &[&str] = &[
+        "BazaarPlusPlus.dll",
+        "BazaarPlusPlus.ModApi.dll",
+        "BazaarPlusPlus.Storage.dll",
+        "BazaarPlusPlus.Localization.dll",
+        "Microsoft.Data.Sqlite.dll",
+        "SQLitePCLRaw.batteries_v2.dll",
+        "SQLitePCLRaw.core.dll",
+        "SQLitePCLRaw.provider.e_sqlite3.dll",
+        "SixLabors.ImageSharp.dll",
+        "System.Buffers.dll",
+        "System.Memory.dll",
+        "System.Numerics.Vectors.dll",
+        "System.Text.Encoding.CodePages.dll",
+        "e_sqlite3.dll",
+        "libe_sqlite3.dylib",
+        "ffmpeg",
+        "ffmpeg.exe",
+        "ffmpeg-LICENSE.txt",
+    ];
+
     #[test]
     fn test_ensure_valid_game_path_rejects_non_game_directory() {
         let tmp = tempfile::tempdir().unwrap();
@@ -445,6 +468,10 @@ mod tests {
         }
 
         std::fs::write(tmp.path().join("BepInEx/plugins/old.dll"), b"dll").unwrap();
+        for file_name in OFFICIAL_BPP_PLUGIN_FILES {
+            std::fs::write(tmp.path().join("BepInEx/plugins").join(file_name), b"shared")
+                .unwrap();
+        }
         std::fs::write(
             tmp.path().join("BepInEx/plugins/BazzarJBSMatch.Loader.dll"),
             b"loader",
@@ -460,6 +487,9 @@ mod tests {
         prepare_install_target(tmp.path()).unwrap();
 
         assert!(tmp.path().join("BepInEx/plugins/old.dll").exists());
+        for file_name in OFFICIAL_BPP_PLUGIN_FILES {
+            assert!(tmp.path().join("BepInEx/plugins").join(file_name).exists());
+        }
         assert!(!tmp
             .path()
             .join("BepInEx/plugins/BazzarJBSMatch.Loader.dll")
@@ -571,6 +601,10 @@ mod tests {
         .unwrap();
         std::fs::write(mod_dir.join("BazaarPlusPlus.JBSMatch.dll"), b"dll").unwrap();
         std::fs::write(tmp.path().join("BepInEx/plugins/OtherMod.dll"), b"dll").unwrap();
+        for file_name in OFFICIAL_BPP_PLUGIN_FILES {
+            std::fs::write(tmp.path().join("BepInEx/plugins").join(file_name), b"shared")
+                .unwrap();
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -595,6 +629,9 @@ mod tests {
             .join("BepInEx/plugins/BazzarJBSMatch/BazaarPlusPlus.JBSMatch.dll")
             .exists());
         assert!(tmp.path().join("BepInEx/plugins/OtherMod.dll").exists());
+        for file_name in OFFICIAL_BPP_PLUGIN_FILES {
+            assert!(tmp.path().join("BepInEx/plugins").join(file_name).exists());
+        }
         #[cfg(target_os = "macos")]
         {
             assert!(tmp.path().join("run_bepinex.sh").exists());
@@ -608,7 +645,7 @@ mod tests {
     }
 
     #[test]
-    fn test_has_third_party_plugins_ignores_bpp_owned_files() {
+    fn test_has_third_party_plugins_ignores_jbs_owned_files() {
         let tmp = tempfile::tempdir().unwrap();
         let plugins_dir = tmp.path().join("BepInEx/plugins");
         std::fs::create_dir_all(&plugins_dir).unwrap();
@@ -623,6 +660,37 @@ mod tests {
         std::fs::write(plugins_dir.join("OtherMod.dll"), b"dll").unwrap();
 
         assert!(super::has_third_party_plugins(tmp.path()));
+    }
+
+    #[test]
+    fn test_has_third_party_plugins_ignores_stale_root_level_deps() {
+        // Bundled dependencies from old installs that lived directly in
+        // BepInEx/plugins/ rather than BepInEx/plugins/BazzarJBSMatch/.
+        // Regression guard: these must not be reported as third-party plugins.
+        let stale_root_deps = &[
+            "Microsoft.Data.Sqlite.dll",
+            "SQLitePCLRaw.batteries_v2.dll",
+            "SQLitePCLRaw.core.dll",
+            "SQLitePCLRaw.provider.e_sqlite3.dll",
+            "SixLabors.ImageSharp.dll",
+            "System.Buffers.dll",
+            "System.Memory.dll",
+            "System.Numerics.Vectors.dll",
+            "System.Text.Encoding.CodePages.dll",
+            "e_sqlite3.dll",
+            "libe_sqlite3.dylib",
+            "ffmpeg",
+            "ffmpeg-LICENSE.txt",
+        ];
+
+        let tmp = tempfile::tempdir().unwrap();
+        let plugins_dir = tmp.path().join("BepInEx/plugins");
+        std::fs::create_dir_all(&plugins_dir).unwrap();
+        for name in stale_root_deps {
+            std::fs::write(plugins_dir.join(name), b"stale").unwrap();
+        }
+
+        assert!(!super::has_third_party_plugins(tmp.path()));
     }
 
     #[test]

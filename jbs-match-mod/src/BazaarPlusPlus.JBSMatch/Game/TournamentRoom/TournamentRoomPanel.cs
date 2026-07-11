@@ -154,6 +154,13 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private Button? _sendButton;
     private Button? _leaveChatButton;
     private readonly List<Label> _chatLabels = new();
+    private readonly List<Label> _playerLabels = new();
+    private IVisualElementScheduledItem? _searchDebounce;
+    private static readonly System.Net.Http.HttpClient _sharedHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private readonly System.Threading.CancellationTokenSource _cts = new();
+    private Coroutine? _nativeJoinCoroutine;
+    private Coroutine? _nativeCreateCoroutine;
+    private static readonly WaitForSecondsRealtime WaitFor150ms = new(0.15f);
     private readonly List<PlayerEntry> _players = new();
     private TournamentChatClient? _chatClient;
     private Button? _disbandRoomButton;
@@ -425,6 +432,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
     private void OnDestroy()
     {
+        _cts.Cancel();
+        _cts.Dispose();
+        if (_nativeJoinCoroutine != null) { StopCoroutine(_nativeJoinCoroutine); _nativeJoinCoroutine = null; }
+        if (_nativeCreateCoroutine != null) { StopCoroutine(_nativeCreateCoroutine); _nativeCreateCoroutine = null; }
         if (_instance == this)
             _instance = null;
         if (_panelSettings != null)
@@ -539,6 +550,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         _visible = visible;
         _root?.SetDisplay(visible);
+        TournamentChatButtonController.NotifyPanelVisibilityChanged();
         if (visible)
         {
             JbsLog.Info(LogCategory, "Showing UI Toolkit tournament room panel.");
@@ -621,7 +633,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         JbsLog.Info(LogCategory, $"Chat connected: room={room.Id}");
 
         if (!isHost)
-            StartCoroutine(RunNativeJoinRoomFlow(room));
+            _nativeJoinCoroutine = StartCoroutine(RunNativeJoinRoomFlow(room));
     }
 
     private void ShowCurrentChatView()
@@ -706,17 +718,20 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                     room.MaxPlayers,
                     room.AutoStartOnFull))
             {
+                if (_instance != this) return;
                 _pendingRoomOpen = new PendingRoomOpen(room, _chatClient.IsCurrentPlayerHost, attemptId);
                 return;
             }
 
+            if (_instance != this) return;
             _pendingJoinFailure = DrainChatClientSystemMessages()
                 ?? JbsLocalization.Get("tournament.error.join_failed", JbsLocalization.Get("tournament.error.unknown"));
         }
         catch (Exception ex)
         {
-            _pendingJoinFailure = JbsLocalization.Get("tournament.error.connect_failed", ex.Message);
             JbsLog.Error(LogCategory, "Chat connect failed", ex);
+            if (_instance != this) return;
+            _pendingJoinFailure = JbsLocalization.Get("tournament.error.connect_failed", ex.Message);
         }
     }
 
@@ -1109,9 +1124,18 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _roomListScroll.style.flexGrow = 1f;
         _roomListScroll.style.minHeight = 0f;
         _roomListScroll.mouseWheelScrollSize = 120f;
+        _roomListScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
+        _roomListScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        _roomListScroll.horizontalScroller.RemoveFromHierarchy();
+        _roomListScroll.verticalScroller.style.width = 18f;
+        _roomListScroll.verticalScroller.style.backgroundColor = InputBackground;
+        _roomListScroll.contentContainer.style.minWidth = 0f;
         _roomListColumn.Add(_roomListScroll);
 
         _roomListContainer = new VisualElement();
+        _roomListContainer.style.flexGrow = 1f;
+        _roomListContainer.style.flexShrink = 1f;
+        _roomListContainer.style.minWidth = 0f;
         _roomListContainer.style.paddingLeft = 8f;
         _roomListContainer.style.paddingRight = 8f;
         _roomListContainer.style.paddingTop = 8f;
@@ -1212,12 +1236,18 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _voiceLinkButton.style.flexShrink = 1f;
         _voiceLinkButton.style.minWidth = 0f;
         _voiceLinkButton.style.height = 36f;
-        _voiceLinkButton.style.unityTextAlign = TextAnchor.MiddleLeft;
+        _voiceLinkButton.style.unityTextAlign = TextAnchor.MiddleCenter;
         _voiceLinkButton.style.color = Accent;
         _voiceLinkButton.style.borderLeftWidth = 0f;
         _voiceLinkButton.style.borderRightWidth = 0f;
         _voiceLinkButton.style.borderTopWidth = 0f;
         _voiceLinkButton.style.borderBottomWidth = 0f;
+        _voiceLinkButton.enableRichText = true;
+        _voiceLinkButton.RegisterCallback<AttachToPanelEvent>(_ =>
+        {
+            StyleVoiceLinkButton(_voiceLinkButton);
+            _voiceLinkButton.schedule.Execute(() => StyleVoiceLinkButton(_voiceLinkButton)).StartingIn(0);
+        });
         _voiceLinkRow.Add(_voiceLinkButton);
 
         _editVoiceLinkButton = CreateButton(JbsLocalization.Get("tournament.button.edit_voice_link"), OnEditVoiceLink, ButtonBackground);
@@ -1327,9 +1357,17 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatScrollView.style.flexGrow = 1f;
         _chatScrollView.style.minHeight = 0f;
         _chatScrollView.mouseWheelScrollSize = 80f;
+        _chatScrollView.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
+        _chatScrollView.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        _chatScrollView.verticalScroller.style.width = 18f;
+        _chatScrollView.verticalScroller.style.backgroundColor = InputBackground;
+        _chatScrollView.contentContainer.style.minWidth = 0f;
         messagesFrame.Add(_chatScrollView);
 
         _chatMsgContainer = new VisualElement();
+        _chatMsgContainer.style.flexGrow = 1f;
+        _chatMsgContainer.style.flexShrink = 1f;
+        _chatMsgContainer.style.minWidth = 0f;
         _chatMsgContainer.style.paddingLeft = 10f;
         _chatMsgContainer.style.paddingRight = 10f;
         _chatMsgContainer.style.paddingTop = 10f;
@@ -1370,7 +1408,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatInput = CreateTextField(JbsLocalization.Get("tournament.chat.input_placeholder"));
         _chatInput.style.flexGrow = 1f;
         _chatInput.maxLength = MaxChatMessageLength;
-        _chatInput.RegisterCallback<KeyDownEvent>(evt =>
+        _chatInput.RegisterCallback<KeyUpEvent>(evt =>
         {
             if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter)
                 return;
@@ -1492,20 +1530,33 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         if (_playerListContainer == null)
             return;
 
-        _playerListContainer.Clear();
+        // Add labels until we have enough for all players.
+        while (_playerLabels.Count < _players.Count)
+        {
+            var label = LabelText(string.Empty, 13, BodyText);
+            label.style.marginBottom = 7f;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            _playerListContainer.Add(label);
+            _playerLabels.Add(label);
+        }
+
+        // Remove excess labels from the end.
+        while (_playerLabels.Count > _players.Count)
+        {
+            var last = _playerLabels[_playerLabels.Count - 1];
+            _playerListContainer.Remove(last);
+            _playerLabels.RemoveAt(_playerLabels.Count - 1);
+        }
+
+        // Update text and style in-place — no allocation, no DOM rebuild.
         for (var i = 0; i < _players.Count; i++)
         {
             var player = _players[i];
             var isSelf = player.Name == _myName;
-            var label = LabelText(
-                isSelf ? JbsLocalization.Get("tournament.chat.player_self", player.Name) : player.Name,
-                13,
-                isSelf ? TitleText : BodyText,
-                i == 0 ? FontStyle.Bold : FontStyle.Normal
-            );
-            label.style.marginBottom = 7f;
-            label.style.whiteSpace = WhiteSpace.NoWrap;
-            _playerListContainer.Add(label);
+            var label = _playerLabels[i];
+            label.text = isSelf ? JbsLocalization.Get("tournament.chat.player_self", player.Name) : player.Name;
+            label.style.color = isSelf ? TitleText : BodyText;
+            label.style.unityFontStyleAndWeight = i == 0 ? FontStyle.Bold : FontStyle.Normal;
         }
 
         if (_playerCountLabel != null)
@@ -1605,7 +1656,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         var voiceLink = _currentRoom?.VoiceLink ?? string.Empty;
         var hasLink = IsSafeVoiceLink(voiceLink);
         _voiceLinkButton.text = hasLink
-            ? voiceLink
+            ? $"<u>{voiceLink.Replace("<", "&lt;").Replace(">", "&gt;")}</u>"
             : JbsLocalization.Get("tournament.chat.voice_link_empty");
         _voiceLinkButton.SetEnabled(hasLink);
     }
@@ -1694,6 +1745,8 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
 
         var label = LabelText(text, 14, color, style);
+        label.style.flexShrink = 1f;
+        label.style.minWidth = 0f;
         label.style.marginBottom = 8f;
         label.style.whiteSpace = WhiteSpace.Normal;
         _chatMsgContainer.Add(label);
@@ -1728,8 +1781,10 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             .Replace("ws://", "http://");
         try
         {
-            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            var json = await http.GetStringAsync($"{httpBase}/rooms").ConfigureAwait(false);
+            using var response = await _sharedHttp.GetAsync($"{httpBase}/rooms", _cts.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (_instance != this) return;
             var rooms = ParseRoomsJson(json);
             JbsLog.Info(LogCategory, $"Fetched {rooms.Count} rooms from server");
             _pendingRooms = rooms;
@@ -1738,6 +1793,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         catch (Exception ex)
         {
             JbsLog.Warn(LogCategory, $"Failed to fetch rooms: {ex.Message}");
+            if (_instance != this) return;
             _pendingRooms = new List<RoomEntry>();
             _pendingRoomRefresh = true;
         }
@@ -1918,6 +1974,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private void OnSearchChanged(string query)
     {
         _searchQuery = query?.Trim() ?? string.Empty;
+        _searchDebounce?.Pause();
+        _searchDebounce = _searchInput!.schedule.Execute(ApplySearch).StartingIn(150);
+    }
+
+    private void ApplySearch()
+    {
         var filtered = GetFilteredRooms();
         SetStatus(string.IsNullOrEmpty(_searchQuery)
             ? JbsLocalization.Get("tournament.status.room_count", _rooms.Count)
@@ -1970,7 +2032,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         );
         HideCreateRoomOverlay();
         JbsLog.Info(LogCategory, $"Creating native tournament lobby: {roomName}");
-        StartCoroutine(RunNativeCreateRoomFlow(request));
+        _nativeCreateCoroutine = StartCoroutine(RunNativeCreateRoomFlow(request));
     }
 
     private void SetCreateDialogStatus(string? text)
@@ -2012,7 +2074,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
                 hostRoot = FindNativeHostSettingsRoot();
                 if (hostRoot != null)
                     break;
-                yield return new WaitForSecondsRealtime(0.15f);
+                yield return WaitFor150ms;
             }
 
             if (hostRoot == null)
@@ -2625,6 +2687,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         try
         {
             var updated = await _chatClient.UpdateVoiceLinkAsync(JbsConfig.ServerWsUrl, voiceLink);
+            if (_instance != this) return;
             if (updated && ApplyVoiceLink(voiceLink, roomId))
                 HideVoiceLinkEditor();
         }
@@ -2634,7 +2697,8 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
         finally
         {
-            _saveVoiceLinkButton?.SetEnabled(true);
+            if (_instance == this)
+                _saveVoiceLinkButton?.SetEnabled(true);
         }
     }
 
@@ -2699,6 +2763,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         try
         {
             var renamed = await _chatClient.RenameRoomAsync(JbsConfig.ServerWsUrl, roomName);
+            if (_instance != this) return;
             if (renamed && ApplyRoomName(roomName, roomId))
                 HideRenameRoomEditor();
         }
@@ -2708,7 +2773,8 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
         finally
         {
-            _saveRoomNameButton?.SetEnabled(true);
+            if (_instance == this)
+                _saveRoomNameButton?.SetEnabled(true);
         }
     }
 
@@ -2748,6 +2814,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         {
             if (await _chatClient.DisbandRoomAsync(JbsConfig.ServerWsUrl))
             {
+                if (_instance != this) return;
                 JbsLog.Info(LogCategory, $"Room disbanded: {roomId}");
                 LeaveCurrentRoomState();
                 SetStatus(JbsLocalization.Get("tournament.status.room_disbanded"));
@@ -2802,6 +2869,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         var text = rawText.Trim();
         _chatInput?.SetValueWithoutNotify(string.Empty);
         _chatClient?.SendChatMessage(text);
+        _chatInput?.Focus();
     }
 
     private static bool IsAllowedChatText(string text)
@@ -3903,6 +3971,17 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             textElement.style.whiteSpace = WhiteSpace.Normal;
             if (font != null)
                 textElement.style.unityFont = font;
+        }
+    }
+
+    private static void StyleVoiceLinkButton(Button button)
+    {
+        button.style.unityTextAlign = TextAnchor.MiddleCenter;
+        foreach (var textElement in button.Query<TextElement>().ToList())
+        {
+            textElement.enableRichText = true;
+            textElement.style.color = Accent;
+            textElement.style.unityTextAlign = TextAnchor.MiddleCenter;
         }
     }
 
