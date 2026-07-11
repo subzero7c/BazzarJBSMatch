@@ -15,6 +15,7 @@ namespace BazaarPlusPlus.JBSMatch.Game.Testing;
 internal static class ShopClickBlockerRuntime
 {
     private const string LogCategory = "ShopClickBlocker";
+    private const string TournamentSteamBetaKey = "public_test_realm";
     private static readonly string[] TournamentMarkers =
     {
         "tournament",
@@ -30,12 +31,15 @@ internal static class ShopClickBlockerRuntime
 
     internal static bool ShouldBlockShopEntryClick(Card? card)
     {
-        return JbsConfig.BlockShopClicksTestMode && IsInGameRun() && IsMerchantEncounter(card);
+        return JbsConfig.BlockShopClicksTestMode
+            && IsTournamentMode()
+            && IsInGameRun()
+            && IsMerchantEncounter(card);
     }
 
     internal static bool ShouldBlockShopEntryClick(InstanceId instanceId)
     {
-        if (!JbsConfig.BlockShopClicksTestMode || !IsInGameRun())
+        if (!JbsConfig.BlockShopClicksTestMode || !IsTournamentMode() || !IsInGameRun())
             return false;
 
         try
@@ -67,7 +71,13 @@ internal static class ShopClickBlockerRuntime
         if (IsInMainModTournamentRoom())
             return true;
 
-        return _isTournamentMode ??= DetectTournamentMode();
+        if (_isTournamentMode == true)
+            return true;
+
+        var detected = DetectTournamentMode();
+        if (detected)
+            _isTournamentMode = true;
+        return detected;
     }
 
     internal static void NotifyBlocked(string action)
@@ -148,7 +158,20 @@ internal static class ShopClickBlockerRuntime
             return true;
 
         var manifest = TryReadCurrentSteamManifest(SafeGetGameRootPath());
-        return ContainsTournamentMarker(manifest);
+        return IsTournamentSteamManifest(manifest);
+    }
+
+    private static bool IsTournamentSteamManifest(string? manifest)
+    {
+        if (string.IsNullOrWhiteSpace(manifest))
+            return false;
+
+        var betaKey = TryReadAcfValue(manifest, "BetaKey");
+        return string.Equals(
+            betaKey?.Trim(),
+            TournamentSteamBetaKey,
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     private static bool ContainsTournamentMarker(string? value)

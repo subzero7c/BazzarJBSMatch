@@ -152,7 +152,6 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     private VisualElement? _chatMsgContainer;
     private TextField? _chatInput;
     private Button? _sendButton;
-    private Button? _leaveChatButton;
     private readonly List<Label> _chatLabels = new();
     private readonly List<Label> _playerLabels = new();
     private IVisualElementScheduledItem? _searchDebounce;
@@ -1180,6 +1179,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         var chatHeader = new VisualElement();
         _chatHeader = chatHeader;
         chatHeader.style.flexDirection = FlexDirection.Row;
+        chatHeader.style.flexWrap = Wrap.Wrap;
         chatHeader.style.alignItems = Align.Center;
         chatHeader.style.marginBottom = 12f;
         chatHeader.pickingMode = PickingMode.Position;
@@ -1193,11 +1193,11 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         chatHeader.Add(_chatRoomLabel);
 
         _copyRoomIdButton = CreateButton(JbsLocalization.Get("tournament.button.copy_id"), OnCopyRoomId, ButtonBackground);
-        _copyRoomIdButton.style.width = 150f;
+        _copyRoomIdButton.style.width = 120f;
         chatHeader.Add(_copyRoomIdButton);
 
         _renameRoomButton = CreateButton(JbsLocalization.Get("tournament.button.rename_room"), OnRenameRoom, ButtonBackground);
-        _renameRoomButton.style.width = 150f;
+        _renameRoomButton.style.width = 120f;
         _renameRoomButton.style.marginLeft = 8f;
         chatHeader.Add(_renameRoomButton);
 
@@ -1206,18 +1206,18 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
             ResetPanelPosition,
             ButtonBackground
         );
-        _resetPanelPositionButton.style.width = 150f;
+        _resetPanelPositionButton.style.width = 120f;
         _resetPanelPositionButton.style.marginLeft = 8f;
         chatHeader.Add(_resetPanelPositionButton);
 
         var leaveHeaderButton = CreateButton(JbsLocalization.Get("tournament.button.leave_room"), OnLeaveRoom, DangerButtonBackground);
         _leaveHeaderButton = leaveHeaderButton;
-        leaveHeaderButton.style.width = 170f;
+        leaveHeaderButton.style.width = 130f;
         leaveHeaderButton.style.marginLeft = 8f;
         chatHeader.Add(leaveHeaderButton);
 
         _disbandRoomButton = CreateButton(JbsLocalization.Get("tournament.button.disband_room"), OnDisbandRoom, DangerButtonBackground);
-        _disbandRoomButton.style.width = 150f;
+        _disbandRoomButton.style.width = 120f;
         _disbandRoomButton.style.marginLeft = 8f;
         chatHeader.Add(_disbandRoomButton);
 
@@ -1348,7 +1348,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         messagesFrame.style.flexGrow = 1f;
         messagesFrame.style.minWidth = 0f;
         messagesFrame.style.minHeight = 0f;
-        messagesFrame.style.backgroundColor = FrameBackground;
+        messagesFrame.style.backgroundColor = Rgba(0.08f, 0.075f, 0.08f, 0.98f);
         ApplyBorder(messagesFrame, Border, 2f);
         ApplyRadius(messagesFrame, 4f);
         chatBody.Add(messagesFrame);
@@ -1357,7 +1357,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         _chatScrollView.style.flexGrow = 1f;
         _chatScrollView.style.minHeight = 0f;
         _chatScrollView.mouseWheelScrollSize = 80f;
-        _chatScrollView.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
+        _chatScrollView.verticalScrollerVisibility = ScrollerVisibility.Auto;
         _chatScrollView.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
         _chatScrollView.verticalScroller.style.width = 18f;
         _chatScrollView.verticalScroller.style.backgroundColor = InputBackground;
@@ -1419,15 +1419,9 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
 
         var send = CreateButton(JbsLocalization.Get("tournament.button.send"), OnChatSend, PrimaryButtonBackground);
         _sendButton = send;
-        send.style.width = 142f;
+        send.style.width = 110f;
         send.style.marginLeft = 10f;
         inputRow.Add(send);
-
-        var leave = CreateButton(JbsLocalization.Get("tournament.button.leave_room"), OnLeaveRoom, DangerButtonBackground);
-        _leaveChatButton = leave;
-        leave.style.width = 142f;
-        leave.style.marginLeft = 10f;
-        inputRow.Add(leave);
     }
 
     private void BuildCreateRoomOverlay(VisualElement root)
@@ -1891,12 +1885,12 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
     {
         var row = new VisualElement();
         row.name = $"RoomRow_{index}";
-        row.style.minHeight = 118f;
-        row.style.marginBottom = 10f;
+        row.style.minHeight = 92f;
+        row.style.marginBottom = 6f;
         row.style.paddingLeft = 16f;
         row.style.paddingRight = 16f;
-        row.style.paddingTop = 12f;
-        row.style.paddingBottom = 12f;
+        row.style.paddingTop = 8f;
+        row.style.paddingBottom = 8f;
         row.style.flexDirection = FlexDirection.Row;
         row.style.alignItems = Align.Center;
         row.style.backgroundColor = RowBackground;
@@ -3661,8 +3655,7 @@ internal sealed class TournamentRoomPanel : MonoBehaviour
         }
         if (_chatInput != null)
             _chatInput.style.flexBasis = stacked ? Length.Percent(100f) : StyleKeyword.Auto;
-        ApplyChatInputButtonLayout(_sendButton, stacked, 142f, false);
-        ApplyChatInputButtonLayout(_leaveChatButton, stacked, 142f, true);
+        ApplyChatInputButtonLayout(_sendButton, stacked, 110f, false);
 
         if (_renameRoomRow != null)
             _renameRoomRow.style.flexWrap = stacked ? Wrap.Wrap : Wrap.NoWrap;
